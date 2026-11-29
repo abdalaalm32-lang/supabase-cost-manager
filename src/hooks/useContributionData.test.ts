@@ -12,15 +12,15 @@ describe("contribution real-source mapping", () => {
     side: [{ period_id: "p", category_name: "مطبخ", cost: 4 }],
     packing: [{ period_id: "p", category_name: "مطبخ", cost: 1 }],
   };
-  it("uses sale-branch WAC and complete menu direct costs without adding indirect costs", () => {
-    const result = buildContributionItems(source, [{ pos_item_id: "a", branch_id: "branch", quantity: 5, revenue: 450 }], { id: "p", default_consumables_pct: 10 });
+  it("uses frozen sale-time direct costs without adding current or indirect costs", () => {
+    const result = buildContributionItems(source, [{ pos_item_id: "a", branch_id: "branch", quantity: 5, revenue: 450, cost_snapshot: { status: "complete", direct_unit_cost: 50 } }]);
     expect(result[0].directUnitCost).toBe(50);
     expect(result[0].quantity).toBe(5);
     expect(result[0].revenue).toBe(450);
     expect(result[0].missingCost).toBe(false);
   });
-  it("keeps sold products without recipes visible and flags their missing cost", () => {
-    const result = buildContributionItems({ ...source, recipes: [] }, [{ pos_item_id: "a", branch_id: "branch", quantity: 1, revenue: 100 }], { id: "p" });
+  it("keeps legacy sales visible and flags absent historical costs", () => {
+    const result = buildContributionItems(source, [{ pos_item_id: "a", branch_id: "branch", quantity: 1, revenue: 100 }]);
     expect(result[0].missingCost).toBe(true);
     expect(result[0].revenue).toBe(100);
   });

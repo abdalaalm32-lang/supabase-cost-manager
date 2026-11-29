@@ -22,6 +22,7 @@ const pct = (value: number | null) => value == null ? "غير متاح" : `${mon
 const columns: ExportColumn[] = [
   { key: "name", label: "اسم الصنف" }, { key: "quantity", label: "الكمية المباعة" }, { key: "price", label: "سعر البيع الفعلي" },
   { key: "revenue", label: "إجمالي المبيعات" }, { key: "directUnitCost", label: "التكلفة المباشرة للوحدة" },
+  { key: "costStatus", label: "حالة التكلفة التاريخية" },
   { key: "directTotal", label: "إجمالي التكلفة المباشرة" }, { key: "variableShare", label: "المصاريف المتغيرة" },
   { key: "variableTotal", label: "إجمالي التكلفة المتغيرة" }, { key: "unitContribution", label: "هامش المساهمة للوحدة" },
   { key: "contribution", label: "إجمالي هامش المساهمة" }, { key: "contributionPct", label: "نسبة المساهمة" },
@@ -44,7 +45,7 @@ export function ContributionProfitabilityPage() {
     if (periods.length && !periods.some(record => record.id === periodId)) setPeriodId(periods[0].id);
   }, [sources.data, branchId, periods, periodId]);
   const activity = useContributionActivity(companyId, branchId, period);
-  const items = useMemo(() => sources.data && activity.data && period ? buildContributionItems(sources.data, activity.data.activity, period) : [], [sources.data, activity.data, period]);
+  const items = useMemo(() => sources.data && activity.data && period ? buildContributionItems(sources.data, activity.data.activity) : [], [sources.data, activity.data, period]);
   const expenses = getContributionExpenses(period);
   const split = splitContributionExpenses(expenses);
   const days = period ? differenceInCalendarDays(parseISO(period.end_date), parseISO(period.start_date)) + 1 : 0;
@@ -72,6 +73,7 @@ export function ContributionProfitabilityPage() {
     const value = row[key as keyof typeof row];
     if (key === "name") return row.name;
     if (key === "quantity") return row.quantity.toFixed(3);
+    if (key === "costStatus") return row.costStatus === "complete" ? "محفوظة وقت البيع" : row.costStatus === "provisional" ? "مؤقتة — غير مؤكدة" : "غير متاحة تاريخيًا";
     if (incomplete && !["price", "revenue"].includes(key)) return "غير متاح";
     if (typeof value !== "number") return "غير متاح";
     return key.endsWith("Pct") ? pct(value) : money(value);
@@ -80,7 +82,7 @@ export function ContributionProfitabilityPage() {
     { label: "الشركة", value: sources.data?.companyName ?? "" }, { label: "الفرع", value: branchName },
     { label: "الفترة", value: period ? `${period.name}: ${period.start_date} — ${period.end_date} (${days} يوم)` : "" },
     { label: "توزيع الثابت المحمّل", value: allocationLabel },
-    { label: "مصدر التكلفة", value: "تكاليف المنيو الحالية بمتوسط تكلفة موقع البيع؛ ليست لقطة تاريخية" },
+    { label: "مصدر التكلفة", value: "التكلفة التاريخية المحفوظة وقت البيع من ريسبي ومتوسط تكلفة فرع البيع؛ المرتجعات بتكلفة البيع الأصلي" },
     { label: "المبيعات", value: "صافي مبيعات الأصناف بعد الخصم والمرتجعات؛ دون ضريبة أو رسوم توصيل" },
     ...kpis.map(kpi => ({ label: kpi.label, value: `${money(kpi.value)} ${kpi.value == null ? "" : kpi.suffix}` })),
     { label: "نسبة هامش المساهمة", value: incomplete ? "غير متاح" : pct(analysis.contributionPct) },
@@ -144,12 +146,12 @@ export function ContributionProfitabilityPage() {
     {period && <div className="flex flex-wrap gap-3 text-sm text-muted-foreground"><Badge variant="outline">{period.start_date} — {period.end_date}</Badge><span>{days} يوم</span><span>{activity.data?.invoiceCount ?? 0} فاتورة • {activity.data?.returnCount ?? 0} مرتجع</span><span>الجنيه المصري</span></div>}
     {(sources.error || activity.error) && <Alert variant="destructive"><AlertTriangle size={18} /><AlertTitle>تعذر تحميل البيانات</AlertTitle><AlertDescription>لم تظهر نتائج ناقصة. <Button variant="outline" size="sm" onClick={() => { sources.refetch(); activity.refetch(); }}>إعادة المحاولة</Button></AlertDescription></Alert>}
     {loading ? <div className="flex items-center justify-center gap-2 py-16"><Loader2 className="animate-spin" />جاري تحميل المبيعات والتكاليف</div> : !period ? <Alert><AlertTriangle size={18} /><AlertTitle>لا توجد فترة مصاريف مرتبطة بالاختيار الحالي</AlertTitle><AlertDescription>اختر فرعًا له فترة مالية؛ فترات الشركة غير المرتبطة بفرع تظهر عند اختيار كل الفروع.</AlertDescription></Alert> : ready && <>
-      {incomplete && <Alert variant="destructive"><AlertTriangle size={18} /><AlertTitle>بيانات تكلفة غير مكتملة</AlertTitle><AlertDescription>{split.unresolved.length > 0 && <p>حدد الجزء الثابت والمتغير لهذه المصاريف في صفحة المصاريف غير المباشرة: {split.unresolved.join("، ")}.</p>}{missing.length > 0 && <p>أصناف مباعة دون ريسبي أو رابط تكلفة: {missing.map(item => item.name).join("، ")}.</p>}نتائج الربحية والتعادل غير متاحة حتى استكمال البيانات.</AlertDescription></Alert>}
+      {incomplete && <Alert variant="destructive"><AlertTriangle size={18} /><AlertTitle>بيانات تكلفة غير مكتملة</AlertTitle><AlertDescription>{split.unresolved.length > 0 && <p>حدد الجزء الثابت والمتغير لهذه المصاريف في صفحة المصاريف غير المباشرة: {split.unresolved.join("، ")}.</p>}{missing.length > 0 && <p>تكلفة تاريخية غير محفوظة أو مؤقتة: {missing.map(item => item.name).join("، ")}. المبيعات القديمة لا تُسعّر بتكلفة اليوم؛ والتكلفة المؤقتة لا تُعتمد كتكلفة فعلية مؤكدة.</p>}نتائج الربحية والتعادل غير متاحة لعدم اكتمال البيانات.</AlertDescription></Alert>}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {kpis.map(kpi => <Card key={kpi.label} className={kpi.primary ? "border-primary/40 bg-primary/5" : ""}><CardContent className="p-4"><div className="mb-3 flex items-start justify-between gap-2"><span className="text-xs leading-5 text-muted-foreground">{kpi.label}</span><kpi.icon size={18} className={kpi.primary ? "shrink-0 text-primary" : "shrink-0 text-muted-foreground"} /></div><div className={`break-words text-xl font-bold tabular-nums ${kpi.value != null && kpi.value < 0 ? "text-destructive" : ""}`} dir="ltr">{kpi.quantity && kpi.value != null ? kpi.value.toFixed(3) : money(kpi.value)}</div><span className="text-xs text-muted-foreground">{kpi.value == null ? "" : kpi.suffix}</span>{kpi.label === "إجمالي هامش المساهمة" && !incomplete && <div className="mt-1 text-xs text-primary">{pct(analysis.contributionPct)}</div>}</CardContent></Card>)}
       </section>
       <section className="border-y py-4 text-sm text-muted-foreground space-y-2">
-        <p>المبيعات بعد الخصومات والمرتجعات، دون ضريبة أو رسوم توصيل. التكلفة من ريسبي المنيو ومتوسط تكلفة موقع البيع الحالي، وليست تكلفة تاريخية محفوظة وقت البيع.</p>
+        <p>مصدر التكلفة: لقطة محفوظة وقت البيع؛ المرتجعات بتكلفة البيع الأصلي. المبيعات صافية بعد الخصومات والمرتجعات، دون ضريبة أو رسوم توصيل.</p>
         <p>نصيب الثابت تكلفة محمّلة حسب {allocationLabel}، ولا يدخل في التكلفة المتغيرة؛ صافي ربح التشغيل يخصم مصاريف الفترة مرة واحدة.</p>
         {!incomplete && analysis.bep == null && <p className="text-destructive">لا يمكن تحديد نقطة تعادل مع غياب المبيعات أو هامش مساهمة غير موجب.</p>}
       </section>

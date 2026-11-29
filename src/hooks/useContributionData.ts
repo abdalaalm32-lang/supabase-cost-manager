@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { discountContributionLines, type ContributionExpense, type ContributionSourceItem } from "@/lib/contributionAnalysis";
+import { buildHistoricalContributionItems } from "@/lib/historicalContributionCost";
 
 export const contributionExpenseFields = [
   { id: "rent", name: "الإيجار" }, { id: "salaries", name: "المرتبات" },
@@ -31,16 +32,13 @@ export function useContributionSources(companyId: string | undefined) {
     queryFn: async () => {
       if (!companyId) throw new Error("لم يتم تحديد الشركة");
       const load = (table: any, selection = "*") => fetchAllRows<any>((from, to) => supabase.from(table).select(selection).eq("company_id", companyId).order("id").range(from, to));
-      const [branches, periods, items, recipes, costs, settings, packing, side, company] = await Promise.all([
+      const [branches, periods, items, company] = await Promise.all([
         load("branches", "id,name"), load("menu_costing_periods"),
         load("pos_items", "*, categories:category_id(name,code)"),
-        load("recipes", "id,menu_item_id,recipe_ingredients(stock_item_id,qty,stock_items:stock_item_id(avg_cost,conversion_factor))"),
-        load("stock_item_branch_costs", "branch_id,stock_item_id,avg_cost"), load("pos_item_cost_settings"),
-        load("category_packing_items"), load("category_side_costs"),
         supabase.from("companies").select("name").eq("id", companyId).single(),
       ]);
       if (company.error) throw company.error;
-      return { branches, periods: periods.sort((a, b) => b.start_date.localeCompare(a.start_date)), items, recipes, costs, settings, packing, side, companyName: company.data.name };
+      return { branches, periods: periods.sort((a, b) => b.start_date.localeCompare(a.start_date)), items, companyName: company.data.name };
     },
   });
 }
@@ -95,43 +93,6 @@ export function useContributionActivity(companyId: string | undefined, branchId:
   });
 }
 
-export function buildContributionItems(source: NonNullable<ReturnType<typeof useContributionSources>["data"]>, activity: any[], period: any): ContributionSourceItem[] {
-  const costs = new Map(source.costs.map(row => [`${row.branch_id}:${row.stock_item_id}`, Number(row.avg_cost)]));
-  const recipes = new Map(source.recipes.map(row => [row.menu_item_id, row]));
-  const settings = new Map(source.settings.map(row => [row.pos_item_id, row]));
-  const items = new Map(source.items.map(row => [row.id, row]));
-  const norm = (value: string) => value.trim().replace(/\s+/g, " ");
-  const totals = new Map<string, any>();
-  for (const line of activity) {
-    const original = items.get(line.pos_item_id);
-    // Imported invoices can reference the same named product from another branch.
-    const matches = original && original.branch_id !== line.branch_id
-      ? source.items.filter(item => item.branch_id === line.branch_id && norm(item.name) === norm(original.name)) : [];
-    const item = matches.length === 1 ? matches[0] : original;
-    const key = `${line.branch_id}:${item?.id ?? line.pos_item_id ?? line.item_name ?? "missing"}`;
-    const total = totals.get(key) ?? { item, branchId: line.branch_id, quantity: 0, revenue: 0, name: item?.name ?? line.item_name ?? "صنف غير مرتبط بالمنيو" };
-    total.quantity += Number(line.quantity); total.revenue += Number(line.revenue);
-    totals.set(key, total);
-  }
-  return Array.from(totals.entries()).map(([id, aggregate]) => {
-    const { item, branchId, quantity, revenue, name } = aggregate;
-    const recipe = recipes.get(item?.id);
-    const override = settings.get(item?.id);
-    let main = 0;
-    for (const ingredient of recipe?.recipe_ingredients ?? []) {
-      const stock = ingredient.stock_items;
-      const factor = Number(stock?.conversion_factor ?? 1);
-      if (factor <= 0) continue;
-      const cost = costs.get(`${branchId}:${ingredient.stock_item_id}`) ?? Number(stock?.avg_cost ?? 0);
-      main += Number(ingredient.qty) * cost / factor;
-    }
-    const category = item?.categories?.name ?? item?.category ?? "بدون تصنيف";
-    const sum = (rows: any[]) => rows.filter(row => row.period_id === period.id && row.category_name === category).reduce((total, row) => total + Number(row.cost), 0);
-    const kitchen = Array.isArray(period.consumables_kitchen_categories) ? period.consumables_kitchen_categories : [];
-    const bar = Array.isArray(period.consumables_bar_categories) ? period.consumables_bar_categories : [];
-    const defaultPct = bar.includes(category) ? (period.default_consumables_pct_bar ?? period.default_consumables_pct) : (kitchen.length === 0 || kitchen.includes(category) ? period.default_consumables_pct : 0);
-    const consumables = Number(item?.price ?? 0) * Number(override?.consumables_pct ?? defaultPct ?? 0) / 100;
-    const directUnitCost = main + Number(override?.side_cost ?? 0) + sum(source.side) + consumables + sum(source.packing) + Number(override?.packing_cost ?? 0);
-    return { id, name, code: item?.code ?? "", quantity, revenue, directUnitCost, missingCost: !item || !recipe };
-  }).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+export function buildContributionItems(source: NonNullable<ReturnType<typeof useContributionSources>["data"]>, activity: any[]): ContributionSourceItem[] {
+  return buildHistoricalContributionItems(source.items, activity);
 }

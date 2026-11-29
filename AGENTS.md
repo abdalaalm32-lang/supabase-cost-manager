@@ -1,6 +1,7 @@
 # Architecture rules
 
-- Keep contribution analysis read-only in `useContributionData.ts` with paginated, company-scoped activity and branch-specific current menu costs; use `contributionAnalysis.ts` for independently tested contribution, allocation and BEP without changing other reports.
+- Keep contribution analysis read-only with paginated company-scoped activity; aggregate immutable sale/return `cost_snapshot` values through `historicalContributionCost.ts`, never current recipe costs, and retain independently tested allocation/BEP in `contributionAnalysis.ts`.
+- Capture sale costs server-side with triggers for every sale-entry path, freeze finalized snapshots and copy original sale costs to returns; flag backdated or incomplete inputs rather than fabricating historical costs.
 - Store semi-variable fixed parts inside existing period JSON (`expense_classifications.__semi_variable_fixed_parts` and custom expense `fixed_part`); derive the variable remainder and validate the split so existing expense totals remain unchanged without duplicate tables.
 
 - Calculate the menu main-cost KPI with `src/lib/menuMainCost.ts` from the displayed analysis items so branch, section, and channel selections remain consistent and the ratio is independently testable.

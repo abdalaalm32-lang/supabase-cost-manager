@@ -1424,6 +1424,7 @@ export type Database = {
       }
       pos_return_items: {
         Row: {
+          cost_snapshot: Json | null
           id: string
           item_name: string
           pos_item_id: string | null
@@ -1433,6 +1434,7 @@ export type Database = {
           unit_price: number
         }
         Insert: {
+          cost_snapshot?: Json | null
           id?: string
           item_name: string
           pos_item_id?: string | null
@@ -1442,6 +1444,7 @@ export type Database = {
           unit_price?: number
         }
         Update: {
+          cost_snapshot?: Json | null
           id?: string
           item_name?: string
           pos_item_id?: string | null
@@ -1543,6 +1546,7 @@ export type Database = {
       }
       pos_sale_items: {
         Row: {
+          cost_snapshot: Json | null
           id: string
           notes: string | null
           pos_item_id: string | null
@@ -1552,6 +1556,7 @@ export type Database = {
           unit_price: number
         }
         Insert: {
+          cost_snapshot?: Json | null
           id?: string
           notes?: string | null
           pos_item_id?: string | null
@@ -1561,6 +1566,7 @@ export type Database = {
           unit_price?: number
         }
         Update: {
+          cost_snapshot?: Json | null
           id?: string
           notes?: string | null
           pos_item_id?: string | null

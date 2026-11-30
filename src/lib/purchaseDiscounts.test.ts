@@ -155,3 +155,22 @@ describe("persistence helpers", () => {
     expect(readDiscountKind("weird")).toBe("none");
   });
 });
+
+import { netUnitCosts as _netUnits, buildPurchaseItemRows as _rows } from "./purchaseDiscounts";
+describe("net cost for WAC", () => {
+  it("allocates item and invoice discounts into net unit costs", () => {
+    const items = [
+      { stock_item_id: "a", name: "A", quantity: 10, unit_cost: 100, total: 1000, unit: "kg", discount_kind: "percent" as const, discount_value: 10 },
+      { stock_item_id: "b", name: "B", quantity: 1, unit_cost: 100, total: 100, unit: "kg", discount_kind: "none" as const, discount_value: 0 },
+    ];
+    const d = items.map((i) => computeItemDiscount({ gross: i.total, kind: i.discount_kind, value: i.discount_value }));
+    const s = computeInvoiceTotals(d, "fixed", 100); // 900 + 100 = 1000 → 900
+    const u = _netUnits(items, d, s);
+    expect(u[0]).toBeCloseTo(81, 6); // 900 - 90
+    expect(u[1]).toBeCloseTo(90, 6); // 100 - 10
+    expect(u[0] * 10 + u[1] * 1).toBeCloseTo(s.netInvoiceTotal, 6);
+    const rows = _rows(items, d, s);
+    expect(rows[0].unit_cost).toBeCloseTo(81, 6);
+    expect(rows[0].total).toBe(1000);
+  });
+});

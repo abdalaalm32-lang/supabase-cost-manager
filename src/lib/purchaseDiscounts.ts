@@ -1,10 +1,9 @@
 /**
  * Purchase-invoice discounts.
  *
- * Discounts are additive: `quantity`, `unit_cost` and `total` on a purchase
- * item keep their current meaning (gross line total before any discount), so
- * inventory cost / WAC maths and supplier-payment maths read exactly the same
- * numbers they read before this feature existed.
+ * The invoice `total_amount` (supplier debt) is the NET total after discounts,
+ * and stored `unit_cost` is the net unit cost (WAC). `purchase_items.total`
+ * stays the gross line total so the form can be reopened and edited.
  */
 
 export type DiscountKind = "none" | "percent" | "fixed";
@@ -119,8 +118,32 @@ export function computeInvoiceTotals(
 }
 
 /**
- * Builds the per-line discount rows for `purchase_items`.
- * `total`/`unit_cost` are passed through untouched so cost maths is unchanged.
+ * Net cost value of each line after its own discount AND its proportional share
+ * of the invoice-level discount. Sums to `summary.netInvoiceTotal`.
+ */
+export function allocateNetLineValues(discounts: ItemDiscountResult[], summary: InvoiceDiscountSummary): number[] {
+  const base = summary.netItemsTotal;
+  if (base <= EPS || summary.invoiceDiscount <= 0) return discounts.map((d) => d.net);
+  return discounts.map((d) => d.net - (summary.invoiceDiscount * d.net) / base);
+}
+
+/** Net unit cost per line (used for WAC and stored in `purchase_items.unit_cost`). */
+export function netUnitCosts(
+  items: { quantity: number; unit_cost: number }[],
+  discounts: ItemDiscountResult[],
+  summary: InvoiceDiscountSummary,
+): number[] {
+  const values = allocateNetLineValues(discounts, summary);
+  return items.map((i, idx) => {
+    const q = Number(i.quantity) || 0;
+    return q > 0 ? Math.max(values[idx] ?? 0, 0) / q : Number(i.unit_cost) || 0;
+  });
+}
+
+/**
+ * Builds the per-line rows for `purchase_items`.
+ * `total` keeps the gross line total (before discount); `unit_cost` is the NET
+ * unit cost after item + allocated invoice discounts, so WAC uses the net cost.
  */
 export function buildPurchaseItemRows<T extends {
   stock_item_id: string;
@@ -131,14 +154,15 @@ export function buildPurchaseItemRows<T extends {
   unit: string;
   discount_kind: DiscountKind;
   discount_value: number;
-}>(items: T[], discounts: ItemDiscountResult[]) {
+}>(items: T[], discounts: ItemDiscountResult[], summary?: InvoiceDiscountSummary) {
+  const units = summary ? netUnitCosts(items, discounts, summary) : items.map((i) => i.unit_cost);
   return items.map((i, idx) => {
     const d = discounts[idx] ?? computeItemDiscount({ gross: i.total, kind: i.discount_kind, value: i.discount_value });
     return {
       stock_item_id: i.stock_item_id,
       name: i.name,
       quantity: i.quantity,
-      unit_cost: i.unit_cost,
+      unit_cost: units[idx],
       total: i.total,
       unit: i.unit,
       discount_type: i.discount_kind,

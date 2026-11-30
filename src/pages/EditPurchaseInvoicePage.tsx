@@ -24,7 +24,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { calculateReplacedWeightedAverage, getBranchCost, recalculateGlobalPurchaseCost, upsertBranchCost } from "@/lib/branchCostUtils";
 import { useLocationStock } from "@/hooks/useLocationStock";
 import {
-  buildPurchaseItemRows, buildPurchaseOrderDiscountFields, computeItemDiscount,
+  buildPurchaseItemRows, buildPurchaseOrderDiscountFields, netUnitCosts, computeItemDiscount,
   computeInvoiceTotals, DISCOUNT_KIND_LABELS, readDiscountKind, type DiscountKind,
 } from "@/lib/purchaseDiscounts";
 
@@ -186,7 +186,7 @@ export const EditPurchaseInvoicePage: React.FC = () => {
           name: i.name,
           code: si?.code || "",
           quantity: Number(i.quantity),
-          unit_cost: Number(i.unit_cost),
+          unit_cost: Number(i.quantity) > 0 ? Number(i.total) / Number(i.quantity) : Number(i.unit_cost),
           total: Number(i.total),
           unit: i.unit || si?.stock_unit || "",
           discount_kind: readDiscountKind(i.discount_type),
@@ -205,9 +205,9 @@ export const EditPurchaseInvoicePage: React.FC = () => {
     () => computeInvoiceTotals(itemDiscounts, invoiceDiscountKind, invoiceDiscountValue),
     [itemDiscounts, invoiceDiscountKind, invoiceDiscountValue]
   );
-  // Gross items total: the number every existing calculation (inventory cost,
-  // WAC, supplier payments) already reads. Discounts never change it.
-  const totalAmount = totals.grossTotal;
+  // Net payable after discounts: drives supplier debt; netUnits drive WAC.
+  const totalAmount = totals.netInvoiceTotal;
+  const netUnits = useMemo(() => netUnitCosts(items, itemDiscounts, totals), [items, itemDiscounts, totals]);
 
   const categories = useMemo(() => {
     const catSet = new Set<string>();
@@ -327,7 +327,7 @@ export const EditPurchaseInvoicePage: React.FC = () => {
       // Delete old items and re-insert
       await supabase.from("purchase_items").delete().eq("purchase_order_id", id!);
       if (items.length > 0) {
-        const insertItems = buildPurchaseItemRows(items, itemDiscounts).map((r) => ({
+        const insertItems = buildPurchaseItemRows(items, itemDiscounts, totals).map((r) => ({
           purchase_order_id: id!, ...r,
         }));
         const { error: itemsErr } = await supabase.from("purchase_items").insert(insertItems);
@@ -348,11 +348,11 @@ export const EditPurchaseInvoicePage: React.FC = () => {
         // Inventory Balances), instead of rebuilding from old invoice prices.
         const newAgg = new Map<string, { qty: number; value: number }>();
         if (status === "مكتمل") {
-          for (const i of items) {
+          for (const [iIdx, i] of items.entries()) {
             if (!i.stock_item_id) continue;
             const p = newAgg.get(i.stock_item_id) ?? { qty: 0, value: 0 };
             const q = Number(i.quantity) || 0;
-            newAgg.set(i.stock_item_id, { qty: p.qty + q, value: p.value + q * (Number(i.unit_cost) || 0) });
+            newAgg.set(i.stock_item_id, { qty: p.qty + q, value: p.value + q * (netUnits[iIdx] ?? 0) });
           }
         }
         const sameLoc = wasCompleted && oldBranchId === destinationId;

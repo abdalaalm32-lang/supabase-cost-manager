@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { applyBranchCostIn, recalculateGlobalPurchaseCost } from "@/lib/branchCostUtils";
 import { useLocationStock } from "@/hooks/useLocationStock";
 import {
-  buildPurchaseItemRows, buildPurchaseOrderDiscountFields, computeItemDiscount,
+  buildPurchaseItemRows, buildPurchaseOrderDiscountFields, netUnitCosts, computeItemDiscount,
   computeInvoiceTotals, DISCOUNT_KIND_LABELS, type DiscountKind,
 } from "@/lib/purchaseDiscounts";
 
@@ -129,9 +129,9 @@ export const AddPurchaseInvoicePage: React.FC = () => {
     () => computeInvoiceTotals(itemDiscounts, invoiceDiscountKind, invoiceDiscountValue),
     [itemDiscounts, invoiceDiscountKind, invoiceDiscountValue]
   );
-  // Gross items total: the number every existing calculation (inventory cost,
-  // WAC, supplier payments) already reads. Discounts never change it.
-  const totalAmount = totals.grossTotal;
+  // Net payable after discounts: drives supplier debt; netUnits drive WAC.
+  const totalAmount = totals.netInvoiceTotal;
+  const netUnits = useMemo(() => netUnitCosts(items, itemDiscounts, totals), [items, itemDiscounts, totals]);
 
   const categories = useMemo(() => {
     const catSet = new Set<string>();
@@ -270,7 +270,7 @@ export const AddPurchaseInvoicePage: React.FC = () => {
       if (orderErr) throw orderErr;
 
       if (items.length > 0) {
-        const insertItems = buildPurchaseItemRows(items, itemDiscounts).map((r) => ({
+        const insertItems = buildPurchaseItemRows(items, itemDiscounts, totals).map((r) => ({
           purchase_order_id: order.id,
           ...r,
         }));
@@ -288,11 +288,11 @@ export const AddPurchaseInvoicePage: React.FC = () => {
         // Rebuilding from old invoice prices ignored transfers/production
         // costs and produced a wrong average.
         const incoming = new Map<string, { qty: number; value: number }>();
-        for (const it of items) {
+        for (const [itIdx, it] of items.entries()) {
           if (!it.stock_item_id) continue;
           const q = Number(it.quantity) || 0;
           const prev = incoming.get(it.stock_item_id) ?? { qty: 0, value: 0 };
-          incoming.set(it.stock_item_id, { qty: prev.qty + q, value: prev.value + q * (Number(it.unit_cost) || 0) });
+          incoming.set(it.stock_item_id, { qty: prev.qty + q, value: prev.value + q * (netUnits[itIdx] ?? 0) });
         }
         for (const [stockItemId, inc] of incoming) {
           if (inc.qty <= 0 || !destinationId) continue;

@@ -2443,8 +2443,12 @@ export type Database = {
       }
       purchase_items: {
         Row: {
+          discount_amount: number
+          discount_type: string
+          discount_value: number
           id: string
           name: string
+          net_total: number
           purchase_order_id: string
           quantity: number
           stock_item_id: string | null
@@ -2453,8 +2457,12 @@ export type Database = {
           unit_cost: number
         }
         Insert: {
+          discount_amount?: number
+          discount_type?: string
+          discount_value?: number
           id?: string
           name: string
+          net_total?: number
           purchase_order_id: string
           quantity?: number
           stock_item_id?: string | null
@@ -2463,8 +2471,12 @@ export type Database = {
           unit_cost?: number
         }
         Update: {
+          discount_amount?: number
+          discount_type?: string
+          discount_value?: number
           id?: string
           name?: string
+          net_total?: number
           purchase_order_id?: string
           quantity?: number
           stock_item_id?: string | null
@@ -2499,8 +2511,13 @@ export type Database = {
           department_id: string | null
           due_date: string | null
           id: string
+          invoice_discount_amount: number
+          invoice_discount_type: string
+          invoice_discount_value: number
           invoice_number: string | null
           is_edited: boolean | null
+          items_discount_total: number
+          net_total: number
           notes: string | null
           paid_amount: number
           payment_type: string
@@ -2519,8 +2536,13 @@ export type Database = {
           department_id?: string | null
           due_date?: string | null
           id?: string
+          invoice_discount_amount?: number
+          invoice_discount_type?: string
+          invoice_discount_value?: number
           invoice_number?: string | null
           is_edited?: boolean | null
+          items_discount_total?: number
+          net_total?: number
           notes?: string | null
           paid_amount?: number
           payment_type?: string
@@ -2539,8 +2561,13 @@ export type Database = {
           department_id?: string | null
           due_date?: string | null
           id?: string
+          invoice_discount_amount?: number
+          invoice_discount_type?: string
+          invoice_discount_value?: number
           invoice_number?: string | null
           is_edited?: boolean | null
+          items_discount_total?: number
+          net_total?: number
           notes?: string | null
           paid_amount?: number
           payment_type?: string

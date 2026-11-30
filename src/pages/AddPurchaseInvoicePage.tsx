@@ -26,6 +26,10 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { applyBranchCostIn, recalculateGlobalPurchaseCost } from "@/lib/branchCostUtils";
 import { useLocationStock } from "@/hooks/useLocationStock";
+import {
+  buildPurchaseItemRows, buildPurchaseOrderDiscountFields, computeItemDiscount,
+  computeInvoiceTotals, DISCOUNT_KIND_LABELS, type DiscountKind,
+} from "@/lib/purchaseDiscounts";
 
 interface InvoiceItem {
   stock_item_id: string;
@@ -33,8 +37,11 @@ interface InvoiceItem {
   code: string;
   quantity: number;
   unit_cost: number;
+  /** Line total before any discount (quantity × unit price). */
   total: number;
   unit: string;
+  discount_kind: DiscountKind;
+  discount_value: number;
 }
 
 export const AddPurchaseInvoicePage: React.FC = () => {
@@ -61,6 +68,8 @@ export const AddPurchaseInvoicePage: React.FC = () => {
   const [paymentType, setPaymentType] = useState<"نقدي" | "آجل">("نقدي");
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [paidAmount, setPaidAmount] = useState<number>(0);
+  const [invoiceDiscountKind, setInvoiceDiscountKind] = useState<DiscountKind>("none");
+  const [invoiceDiscountValue, setInvoiceDiscountValue] = useState<number>(0);
 
   const { data: suppliers = [] } = useQuery({
     queryKey: ["suppliers-active", companyId],
@@ -112,7 +121,17 @@ export const AddPurchaseInvoicePage: React.FC = () => {
     enabled: !!companyId,
   });
 
-  const totalAmount = useMemo(() => items.reduce((sum, i) => sum + i.total, 0), [items]);
+  const itemDiscounts = useMemo(
+    () => items.map((i) => computeItemDiscount({ gross: i.total, kind: i.discount_kind, value: i.discount_value })),
+    [items]
+  );
+  const totals = useMemo(
+    () => computeInvoiceTotals(itemDiscounts, invoiceDiscountKind, invoiceDiscountValue),
+    [itemDiscounts, invoiceDiscountKind, invoiceDiscountValue]
+  );
+  // Gross items total: the number every existing calculation (inventory cost,
+  // WAC, supplier payments) already reads. Discounts never change it.
+  const totalAmount = totals.grossTotal;
 
   const categories = useMemo(() => {
     const catSet = new Set<string>();
@@ -182,6 +201,8 @@ export const AddPurchaseInvoicePage: React.FC = () => {
           unit_cost: 0,
           total: 0,
           unit: si.stock_unit || "",
+          discount_kind: "none",
+          discount_value: 0,
         });
       }
     });
@@ -191,7 +212,7 @@ export const AddPurchaseInvoicePage: React.FC = () => {
     setItemSearch("");
   };
 
-  const updateItemField = (idx: number, field: "quantity" | "total", value: number) => {
+  const updateItemField = (idx: number, field: "quantity" | "total" | "discount_value", value: number) => {
     setItems((prev) => {
       const updated = [...prev];
       updated[idx] = { ...updated[idx], [field]: value };
@@ -200,6 +221,14 @@ export const AddPurchaseInvoicePage: React.FC = () => {
       } else if (field === "total" && updated[idx].quantity > 0) {
         updated[idx].unit_cost = value / (updated[idx].quantity || 1);
       }
+      return updated;
+    });
+  };
+
+  const updateItemDiscountKind = (idx: number, kind: DiscountKind) => {
+    setItems((prev) => {
+      const updated = [...prev];
+      updated[idx] = { ...updated[idx], discount_kind: kind, discount_value: kind === "none" ? 0 : updated[idx].discount_value };
       return updated;
     });
   };
@@ -234,20 +263,16 @@ export const AddPurchaseInvoicePage: React.FC = () => {
           payment_type: paymentType,
           due_date: paymentType === "آجل" && dueDate ? format(dueDate, "yyyy-MM-dd") : null,
           paid_amount: paymentType === "آجل" ? Math.min(Number(paidAmount) || 0, totalAmount) : totalAmount,
+          ...buildPurchaseOrderDiscountFields(totals, invoiceDiscountKind, invoiceDiscountValue),
         } as any)
         .select("id")
         .single();
       if (orderErr) throw orderErr;
 
       if (items.length > 0) {
-        const insertItems = items.map((i) => ({
+        const insertItems = buildPurchaseItemRows(items, itemDiscounts).map((r) => ({
           purchase_order_id: order.id,
-          stock_item_id: i.stock_item_id,
-          name: i.name,
-          quantity: i.quantity,
-          unit_cost: i.unit_cost,
-          total: i.total,
-          unit: i.unit,
+          ...r,
         }));
         const { error: itemsErr } = await supabase.from("purchase_items").insert(insertItems);
         if (itemsErr) throw itemsErr;
@@ -310,12 +335,6 @@ export const AddPurchaseInvoicePage: React.FC = () => {
           <ArrowRight size={20} />
         </Button>
         <h1 className="text-2xl font-black text-gradient">إضافة فاتورة مشتريات</h1>
-      </div>
-
-      {/* Invoice Total */}
-      <div className="glass-card p-4 flex items-center justify-between">
-        <span className="text-sm font-medium text-muted-foreground">إجمالي الفاتورة</span>
-        <span className="text-2xl font-black text-emerald-600">{totalAmount.toFixed(2)} ج.م</span>
       </div>
 
       {/* Form Fields */}
@@ -470,7 +489,10 @@ export const AddPurchaseInvoicePage: React.FC = () => {
                 <TableHead className="text-right">الوحدة</TableHead>
                 <TableHead className="text-right">الكمية</TableHead>
                 <TableHead className="text-right">سعر الوحدة</TableHead>
-                <TableHead className="text-right">الإجمالي</TableHead>
+                <TableHead className="text-right">الإجمالي قبل الخصم</TableHead>
+                <TableHead className="text-right">نوع الخصم</TableHead>
+                <TableHead className="text-right">قيمة الخصم</TableHead>
+                <TableHead className="text-right">صافي الصنف</TableHead>
                 <TableHead className="text-right w-12"></TableHead>
               </TableRow>
             </TableHeader>
@@ -478,6 +500,7 @@ export const AddPurchaseInvoicePage: React.FC = () => {
               {items.map((item, idx) => {
                 const q = cartSearch.trim().toLowerCase();
                 if (q && !(item.name?.toLowerCase().includes(q) || item.code?.toLowerCase().includes(q))) return null;
+                const d = itemDiscounts[idx] ?? computeItemDiscount({ gross: item.total, kind: item.discount_kind, value: item.discount_value });
                 return (
                 <TableRow key={item.stock_item_id}>
                   <TableCell className="font-mono text-xs">{item.code}</TableCell>
@@ -490,6 +513,32 @@ export const AddPurchaseInvoicePage: React.FC = () => {
                   <TableCell>
                     <Input type="number" min={0} step="0.01" value={item.total} onChange={(e) => updateItemField(idx, "total", parseFloat(e.target.value) || 0)} className="glass-input w-28" />
                   </TableCell>
+                  <TableCell>
+                    <Select value={item.discount_kind} onValueChange={(v) => updateItemDiscountKind(idx, v as DiscountKind)}>
+                      <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {(Object.keys(DISCOUNT_KIND_LABELS) as DiscountKind[]).map((k) => (
+                          <SelectItem key={k} value={k}>{DISCOUNT_KIND_LABELS[k]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                  <TableCell>
+                    {item.discount_kind === "none" ? (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    ) : (
+                      <div className="space-y-1">
+                        <DecimalInput value={item.discount_value} placeholder="0" onValueChange={(v) => updateItemField(idx, "discount_value", v)} className="glass-input w-24" />
+                        <div className="text-[11px] font-mono text-muted-foreground">
+                          {item.discount_kind === "percent"
+                            ? `= ${d.discount.toFixed(2)} ج.م`
+                            : `= ${d.percent.toFixed(2)}%`}
+                        </div>
+                        {d.capped && <div className="text-[11px] text-destructive">أقصى خصم: {d.gross.toFixed(2)} ج.م</div>}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono font-semibold text-emerald-600">{d.net.toFixed(2)}</TableCell>
                   <TableCell>
                     <Button variant="ghost" size="icon" className="text-destructive" onClick={() => removeItem(idx)}><Trash2 size={15} /></Button>
                   </TableCell>
@@ -504,6 +553,83 @@ export const AddPurchaseInvoicePage: React.FC = () => {
         {items.length === 0 && (
           <div className="text-center py-8 text-muted-foreground text-sm">لم يتم إضافة أصناف بعد</div>
         )}
+      </div>
+
+      {/* Invoice Total — below the items box */}
+      <div className="glass-card p-4 flex items-center justify-between">
+        <span className="text-sm font-medium text-muted-foreground">إجمالي الفاتورة</span>
+        <span className="text-2xl font-black text-emerald-600">{totals.netInvoiceTotal.toFixed(2)} ج.م</span>
+      </div>
+
+      {/* Extra invoice-level discount */}
+      <div className="glass-card p-6 space-y-4">
+        <h3 className="text-lg font-semibold">خصم إضافي على الفاتورة</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-2">
+            <Label>نوع الخصم</Label>
+            <Select value={invoiceDiscountKind} onValueChange={(v) => { setInvoiceDiscountKind(v as DiscountKind); if (v === "none") setInvoiceDiscountValue(0); }}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(Object.keys(DISCOUNT_KIND_LABELS) as DiscountKind[]).map((k) => (
+                  <SelectItem key={k} value={k}>{DISCOUNT_KIND_LABELS[k]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>قيمة الخصم</Label>
+            <DecimalInput
+              value={invoiceDiscountValue}
+              placeholder="0"
+              disabled={invoiceDiscountKind === "none"}
+              onValueChange={(v) => setInvoiceDiscountValue(v)}
+              className="glass-input"
+            />
+            {invoiceDiscountKind !== "none" && (
+              <p className="text-[11px] font-mono text-muted-foreground">
+                {invoiceDiscountKind === "percent"
+                  ? `= ${totals.invoiceDiscount.toFixed(2)} ج.م`
+                  : `= ${totals.invoiceDiscountPercent.toFixed(2)}%`}
+              </p>
+            )}
+          </div>
+          <div className="p-3 rounded-lg bg-muted/30 border border-border/60">
+            <div className="text-xs text-muted-foreground">إجمالي الخصم الإضافي</div>
+            <div className="font-mono text-lg font-bold text-red-500">{totals.invoiceDiscount.toFixed(2)} ج.م</div>
+          </div>
+        </div>
+        {totals.invoiceDiscountCapped && (
+          <p className="text-sm text-destructive">
+            تم حدّ الخصم الإضافي عند صافي الأصناف ({totals.netItemsTotal.toFixed(2)} ج.م) — لا يمكن أن يتجاوزه.
+          </p>
+        )}
+      </div>
+
+      {/* Invoice financial summary */}
+      <div className="glass-card p-6 space-y-3">
+        <h3 className="text-lg font-semibold">ملخص الفاتورة</h3>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8">
+          {([
+            { label: "إجمالي الأصناف قبل الخصم", value: totals.grossTotal, tone: "text-foreground" },
+            { label: "إجمالي خصومات الأصناف", value: -totals.itemsDiscountTotal, tone: "text-red-500" },
+            { label: "صافي الأصناف بعد خصومات الأصناف", value: totals.netItemsTotal, tone: "text-foreground" },
+            { label: "الخصم الإضافي على الفاتورة", value: -totals.invoiceDiscount, tone: "text-red-500" },
+            { label: "إجمالي الخصومات", value: -totals.totalDiscount, tone: "text-red-500" },
+            { label: "صافي الفاتورة", value: totals.netInvoiceTotal, tone: "text-emerald-600" },
+          ] as const).map((r) => (
+            <div key={r.label} className="flex items-center justify-between py-2 border-b border-border/40 text-sm">
+              <span className="text-muted-foreground">{r.label}</span>
+              <span className={`font-mono font-bold ${r.tone}`}>{r.value.toFixed(2)} ج.م</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+          <span className="text-sm font-semibold text-emerald-600">إجمالي المستحق للمورد</span>
+          <span className="font-mono text-xl font-black text-emerald-600">{totals.netInvoiceTotal.toFixed(2)} ج.م</span>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          لا توجد ضرائب أو مصاريف إضافية في النظام حاليًا، لذلك صافي الفاتورة هو المستحق للمورد.
+        </p>
       </div>
 
       {/* Save Buttons */}

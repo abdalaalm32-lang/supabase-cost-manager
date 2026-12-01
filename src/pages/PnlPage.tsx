@@ -187,6 +187,7 @@ const BranchPnlView: React.FC = () => {
 
   // When branch changes, reload that branch's saved overrides (each branch isolated)
   const lastLoadedKeyRef = React.useRef(storageKey);
+  const [loadedStorageKey, setLoadedStorageKey] = useState(storageKey);
   React.useEffect(() => {
     if (lastLoadedKeyRef.current === storageKey) return;
     lastLoadedKeyRef.current = storageKey;
@@ -194,12 +195,13 @@ const BranchPnlView: React.FC = () => {
     setManualExpenses(data?.manualExpenses || []);
     setDeletedAutoExpenses(new Set<string>(data?.deletedAutoExpenses || []));
     setAutoExpenseOverrides(data?.autoExpenseOverrides || {});
-    setLockedAutoExpenses(data?.lockedAutoExpenses || null);
+    setLockedAutoExpenses(data?.lockedAutoExpenses ?? null);
+    setLoadedStorageKey(storageKey);
   }, [storageKey]);
 
   // Persist edits across navigation (per branch)
   React.useEffect(() => {
-    if (!companyId) return;
+    if (!companyId || loadedStorageKey !== storageKey) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify({
         manualExpenses,
@@ -208,7 +210,7 @@ const BranchPnlView: React.FC = () => {
         lockedAutoExpenses,
       }));
     } catch {}
-  }, [companyId, storageKey, manualExpenses, deletedAutoExpenses, autoExpenseOverrides, lockedAutoExpenses]);
+  }, [companyId, storageKey, loadedStorageKey, manualExpenses, deletedAutoExpenses, autoExpenseOverrides, lockedAutoExpenses]);
 
   // Dates
   const [dateFrom, dateTo] = useMemo(() => {

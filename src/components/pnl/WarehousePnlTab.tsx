@@ -30,7 +30,8 @@ const deltaPct = (curr: number, prev: number) => {
   return (((curr - prev) / Math.abs(prev)) * 100).toFixed(2) + "%";
 };
 
-interface ManualExp { name: string; amount: number; }
+import { computeWarehousePnl, type ManualExp } from "@/lib/warehousePnl";
+import { useScopedLocalStorage } from "@/hooks/useScopedLocalStorage";
 
 // Palette (consistent): revenue=blue, cost=orange/red, profit=green, %=cyan
 const KPI_COLORS = {
@@ -152,222 +153,6 @@ function useWarehouseData(companyId: string | undefined, warehouseIds: string[],
   return { transfers, transferItems, pricing, purchases, production, wasteRecs, openingStk, closingStk };
 }
 
-function computeResult(
-  d: ReturnType<typeof useWarehouseData>,
-  extraExpenses: ManualExp[],
-  actualOverheadExpenses: ManualExp[],
-  branchPolicies: any[] = [],
-) {
-  const priceByItem = new Map<string, { final: number; profit: number; base: number; manufacturing: number; packaging: number; transport: number; loading: number }>();
-  (d.pricing || []).forEach((p: any) => priceByItem.set(p.transfer_item_id, {
-    final: Number(p.final_unit_price) || 0,
-    profit: Number(p.profit_amount) || 0,
-    base: Number(p.base_cost) || 0,
-    manufacturing: Number(p.manufacturing_cost) || 0,
-    packaging: Number(p.packaging_cost) || 0,
-    transport: Number(p.transport_cost) || 0,
-    loading: Number(p.loading_cost) || 0,
-  }));
-
-  const policyByBranch = new Map<string, number>();
-  (branchPolicies || []).forEach((p: any) => {
-    if (p.branch_id) {
-      policyByBranch.set(p.branch_id, Number(p.profit_percentage) || 0);
-    }
-  });
-
-  const salesByBranch = new Map<string, { name: string; supply: number; raw: number; overhead: number; profit: number }>();
-  const salesByItem = new Map<string, { name: string; total: number; qty: number }>();
-  const salesByMonth = new Map<string, number>();
-
-  let baseLoadedCost = 0;     // Raw material cost (base + production capitalized in WAC) — EXCLUDES packing
-  let packagingLoaded = 0;    // Packing cost loaded into transfer
-  let appliedOverhead = 0;    // Estimated overhead loaded into transfer cost
-  let profitLoaded = 0;       // Markup added on top of loaded cost
-  let totalInternalSales = 0; // Final supply value charged to branches
-  let loadedTransferCost = 0; // COGS = loaded cost at transfer time, before profit
-  let totalTransferQty = 0;
-  let maxOverheadRate = 0;   // highest overhead_rate_applied found on transfers
-  let snapshotItems = 0;     // items priced from transfer_pricing_breakdown snapshot
-  let inferredItems = 0;     // items without snapshot (cost-based, forward-built)
-
-
-  const itemsByTransfer = new Map<string, any[]>();
-  (d.transferItems || []).forEach((ti: any) => {
-    if (!itemsByTransfer.has(ti.transfer_id)) itemsByTransfer.set(ti.transfer_id, []);
-    itemsByTransfer.get(ti.transfer_id)!.push(ti);
-  });
-
-  (d.transfers || []).forEach((tr: any) => {
-    const items = itemsByTransfer.get(tr.id) || [];
-    const profitPct = policyByBranch.get(tr.destination_id) || 0;
-    const overheadRate = Number(tr.overhead_rate_applied) || 0;
-    maxOverheadRate = Math.max(maxOverheadRate, overheadRate);
-    let trSales = 0;
-    let trLoadedCost = 0;
-    let trBaseCost = 0;
-    let trPacking = 0;
-    let trOverhead = 0;
-    let trProfit = 0;
-
-    items.forEach((it: any) => {
-      const p = priceByItem.get(it.id);
-      const qty = Number(it.quantity) || 0;
-      const hasSnapshot = !!p && p.final > 0;
-      let itemSales: number;
-      let itemLoadedCost: number;
-      let itemRawCost: number;
-      let itemPackCost: number;
-
-      if (hasSnapshot) {
-        // Snapshot exists → trust the stored supply price breakdown
-        itemSales = p!.final * qty;
-        const snapshotLoadedUnit = Math.max(p!.final - p!.profit - p!.transport - p!.loading, 0);
-        itemLoadedCost = snapshotLoadedUnit * qty;
-        itemPackCost = p!.packaging * qty;
-        const snapshotRawUnit = p!.base + p!.manufacturing;
-        itemRawCost = snapshotRawUnit > 0
-          ? snapshotRawUnit * qty
-          : Math.max(itemLoadedCost - itemPackCost, 0);
-        snapshotItems += 1;
-      } else {
-        // No snapshot → transfer_items.total_cost is the ACTUAL COST (avg_cost × qty),
-        // NOT a supply price. Build the price forward instead of reverse-dividing.
-        itemRawCost = Number(it.total_cost) || (Number(it.avg_cost) || 0) * qty;
-        itemPackCost = 0;
-        const itemOverheadFwd = itemRawCost * (overheadRate / 100);
-        itemLoadedCost = itemRawCost + itemOverheadFwd;
-        itemSales = itemLoadedCost * (1 + profitPct / 100);
-        inferredItems += 1;
-      }
-
-      const itemOverhead = Math.max(itemLoadedCost - itemRawCost - itemPackCost, 0);
-      const itemProfitPart = Math.max(itemSales - itemLoadedCost, 0);
-
-      trSales += itemSales;
-      trLoadedCost += itemLoadedCost;
-      trBaseCost += itemRawCost;
-      trPacking += itemPackCost;
-      trOverhead += itemOverhead;
-      trProfit += itemProfitPart;
-      totalTransferQty += qty;
-
-      const iname = it.name || it.item_name || "—";
-      const ex = salesByItem.get(iname);
-      if (ex) { ex.total += itemSales; ex.qty += qty; }
-      else salesByItem.set(iname, { name: iname, total: itemSales, qty });
-    });
-
-    if (items.length === 0) {
-      // Header-only transfer: total_cost is a cost figure → build forward as well
-      trBaseCost = Number(tr.total_cost) || 0;
-      trPacking = 0;
-      trOverhead = trBaseCost * (overheadRate / 100);
-      trLoadedCost = trBaseCost + trOverhead;
-      trSales = trLoadedCost * (1 + profitPct / 100);
-      trProfit = Math.max(trSales - trLoadedCost, 0);
-    }
-
-
-    baseLoadedCost += trBaseCost;
-    packagingLoaded += trPacking;
-    appliedOverhead += trOverhead;
-    profitLoaded += trProfit;
-    loadedTransferCost += trLoadedCost;
-    totalInternalSales += trSales;
-
-    const bkey = tr.destination_id || "__none__";
-    const bname = tr.destination_name || "بدون فرع";
-    const bex = salesByBranch.get(bkey);
-    if (bex) { bex.supply += trSales; bex.raw += trBaseCost; bex.overhead += trOverhead; bex.profit += trProfit; }
-    else salesByBranch.set(bkey, { name: bname, supply: trSales, raw: trBaseCost, overhead: trOverhead, profit: trProfit });
-
-    const m = String(tr.date || "").slice(0, 7);
-    if (m) salesByMonth.set(m, (salesByMonth.get(m) || 0) + trSales);
-  });
-
-  const pickLatestByWh = (rows: any[]) => {
-    const map = new Map<string, any>();
-    rows.forEach((r) => {
-      const key = r.warehouse_id || "__none__";
-      const prev = map.get(key);
-      if (!prev || String(r.date) > String(prev.date)) map.set(key, r);
-    });
-    let sum = 0;
-    map.forEach((r) => (sum += Number(r.total_actual_value) || 0));
-    return sum;
-  };
-  const openingStock = pickLatestByWh(d.openingStk || []);
-  const closingStock = pickLatestByWh(d.closingStk || []);
-  const purchasesTotal = (d.purchases || []).reduce((s: number, r: any) => s + Number(r.total_amount || 0), 0);
-  const productionCost = (d.production || []).reduce((s: number, r: any) => s + Number(r.total_production_cost || 0), 0);
-  const productionQty = (d.production || []).reduce((s: number, r: any) => s + Number(r.produced_qty || 0), 0);
-  const costPerKg = totalTransferQty > 0 ? loadedTransferCost / totalTransferQty : 0;
-  const wasteCost = (d.wasteRecs || []).reduce((s: number, r: any) => s + Number(r.total_cost || 0), 0);
-
-  const wasteByWh = new Map<string, number>();
-  (d.wasteRecs || []).forEach((w: any) => {
-    const k = w.warehouse_id || "__none__";
-    wasteByWh.set(k, (wasteByWh.get(k) || 0) + Number(w.total_cost || 0));
-  });
-
-  // ── Correct COGS (Perpetual) ───────────────────────────────────────────────
-  // COGS is the Loaded Cost stored/inferred at transfer time: item cost already
-  // includes production, then applied overhead is loaded before profit markup.
-  const totalCogs = loadedTransferCost;
-  const grossProfit = totalInternalSales - totalCogs;
-  const grossProfitPct = totalInternalSales > 0 ? (grossProfit / totalInternalSales) * 100 : 0;
-
-  // Reference (periodic) valuation — audit only.
-  // Production cost is NOT added: production consumes ingredients that already came
-  // from opening stock / purchases, and the finished goods are counted in the closing
-  // stocktake. Adding it again would double-count the same cost.
-  const goodsAvailable = openingStock + purchasesTotal;
-  const periodicCogs = goodsAvailable - closingStock;
-
-  // Reconciliation: periodic vs perpetual
-  const unexplainedVariance = periodicCogs - loadedTransferCost - wasteCost;
-
-
-  // Below-the-line: only truly unallocated expenses + waste
-  const unallocatedExpenses = [...extraExpenses];
-  const totalUnallocated = unallocatedExpenses.reduce((s, e) => s + e.amount, 0);
-  const netProfit = grossProfit - totalUnallocated - wasteCost;
-  const netProfitPct = totalInternalSales > 0 ? (netProfit / totalInternalSales) * 100 : 0;
-
-  // Periodic (accounting reference) mini P&L: Sales − Periodic COGS − unallocated expenses − waste
-  const periodicGrossProfit = totalInternalSales - periodicCogs;
-  const periodicNetProfit = periodicGrossProfit - totalUnallocated - wasteCost;
-
-  // Overhead variance (Over/Under Applied) — separate report
-  const actualOverhead = actualOverheadExpenses.reduce((s, e) => s + e.amount, 0);
-  const overheadVariance = actualOverhead - appliedOverhead; // + => under-applied, - => over-applied
-
-  return {
-    salesByBranch: Array.from(salesByBranch.values()).sort((a, b) => b.supply - a.supply),
-    salesByItem: Array.from(salesByItem.values()).sort((a, b) => b.total - a.total),
-    salesByMonth: Array.from(salesByMonth.entries()).sort(([a], [b]) => a.localeCompare(b)),
-    transfersCount: (d.transfers || []).length,
-    totalInternalSales,
-    rawMaterialsCost: baseLoadedCost, packagingLoaded, appliedOverhead, profitLoaded,
-    baseLoadedCost, loadedTransferCost,
-    costOfTransfers: loadedTransferCost,
-    openingStock, closingStock,
-    purchasesTotal, productionCost, productionQty, costPerKg,
-    goodsAvailable, periodicCogs, unexplainedVariance,
-    periodicGrossProfit, periodicNetProfit, maxOverheadRate,
-    snapshotItems, inferredItems, totalItems: snapshotItems + inferredItems,
-
-    totalCogs, grossProfit, grossProfitPct,
-    unallocatedExpenses, totalUnallocated,
-    actualOverheadExpenses, actualOverhead, overheadVariance,
-    // Legacy fields kept for KPI cards below
-    allExpenses: unallocatedExpenses,
-    totalExpenses: totalUnallocated,
-    wasteCost, wasteByWh,
-    netProfit, netProfitPct,
-  };
-}
 
 export const WarehousePnlTab: React.FC = () => {
   const { auth } = useAuth();
@@ -380,7 +165,6 @@ export const WarehousePnlTab: React.FC = () => {
   const [openSections, setOpenSections] = useState({ sales: true, cogs: true, expenses: true });
   const [analysisOpen, setAnalysisOpen] = useState(false);
 
-  const [manualExpenses, setManualExpenses] = useState<ManualExp[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
   const [newAmount, setNewAmount] = useState("");
@@ -395,14 +179,8 @@ export const WarehousePnlTab: React.FC = () => {
   const prevFromStr = format(prevFrom, "yyyy-MM-dd");
   const prevToStr = format(prevTo, "yyyy-MM-dd");
 
-  const storageKey = `warehouse-pnl-manual-${companyId || "none"}-${warehouseId}`;
-  React.useEffect(() => {
-    try { const raw = localStorage.getItem(storageKey); setManualExpenses(raw ? JSON.parse(raw) : []); }
-    catch { setManualExpenses([]); }
-  }, [storageKey]);
-  React.useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(manualExpenses)); } catch {}
-  }, [storageKey, manualExpenses]);
+  const storageKey = companyId ? `warehouse-pnl-manual-${companyId}-${warehouseId}` : null;
+  const [manualExpenses, setManualExpenses] = useScopedLocalStorage<ManualExp[]>(storageKey, []);
 
   const { data: warehouses = [] } = useQuery({
     queryKey: ["wh-pnl-warehouses", companyId],
@@ -453,9 +231,9 @@ export const WarehousePnlTab: React.FC = () => {
   const curr = useWarehouseData(companyId, warehouseIds, dateFromStr, dateToStr, "curr");
   const prev = useWarehouseData(companyId, compareOn ? warehouseIds : [], prevFromStr, prevToStr, "prev");
 
-  const result = useMemo(() => computeResult(curr, manualExpenses, autoExpenses, branchPolicies),
+  const result = useMemo(() => computeWarehousePnl(curr, manualExpenses, autoExpenses, branchPolicies),
     [curr, manualExpenses, autoExpenses, branchPolicies]);
-  const resultPrev = useMemo(() => computeResult(prev, manualExpenses, autoExpenses, branchPolicies),
+  const resultPrev = useMemo(() => computeWarehousePnl(prev, manualExpenses, autoExpenses, branchPolicies),
     [prev, manualExpenses, autoExpenses, branchPolicies]);
 
   const addExpense = () => {
@@ -595,7 +373,7 @@ export const WarehousePnlTab: React.FC = () => {
       ${row("Applied Overhead — محمّل داخل التحويلات", result.appliedOverhead, "")}
       ${row("Actual Overhead — فعلي من مصروفات المخزن", result.actualOverhead, "")}
       ${row(varStatus, result.overheadVariance, "", { bold: true, bg: "#fef3c7", color: varColor })}
-      ${result.appliedOverhead > 0 && result.maxOverheadRate === 0 ? `<tr><td colspan="3" style="padding:6px 10px;font-size:10px;color:#666;">* لا يوجد معدّل تحميل مسجّل على تحويلات الفترة — القيمة المحمّلة فرق تسعير متبقٍ في الأسعار المسجّلة (فوق الربح المسجّل) وليست مصاريف فعلية.</td></tr>` : ""}
+
     `;
 
     // Reference inventory closing block (Periodic mini P&L + reconciliation)
@@ -859,13 +637,7 @@ export const WarehousePnlTab: React.FC = () => {
                       <td className="p-2 text-left tabular-nums">{fmt(result.appliedOverhead)}</td>
                       <td className="p-2 text-left text-xs text-muted-foreground">{pct(result.appliedOverhead, result.totalInternalSales)}</td>
                     </tr>
-                    {result.appliedOverhead > 0 && result.maxOverheadRate === 0 && (
-                      <tr className="border-b">
-                        <td colSpan={3} className="p-2 pr-8 text-[10px] text-muted-foreground italic">
-                          * لا يوجد معدّل تحميل مسجّل على تحويلات هذه الفترة — هذا المبلغ هو فرق تسعير متبقٍ في الأسعار المسجّلة (سعر التوريد أكبر من التكلفة + الربح المسجّل) وليس مصاريف فعلية.
-                        </td>
-                      </tr>
-                    )}
+
                   </>
                 )}
 
@@ -955,7 +727,7 @@ export const WarehousePnlTab: React.FC = () => {
               </table>
               <p className="p-3 text-[10px] text-muted-foreground italic">
                 * الفرق بين المصروفات الفعلية والمبلغ المحمّل على المنتجات يُستخدم في نهاية الفترة لتسوية حساب التكلفة فقط، ولا يُخصم من صافي الربح أعلاه.
-                {result.appliedOverhead > 0 && result.maxOverheadRate === 0 && " لا يوجد معدّل تحميل مسجّل على تحويلات الفترة، فالقيمة المحمّلة هي فرق تسعير متبقٍ في الأسعار المسجّلة وليست مصاريف فعلية."}
+
               </p>
             </div>
           </div>

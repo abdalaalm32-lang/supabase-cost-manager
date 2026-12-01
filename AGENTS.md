@@ -12,3 +12,6 @@
 - Calculate location WAC with `src/lib/branchCostUtils.ts` incrementally from actual on-hand quantity and the current location average (new purchases, invoice edits, archive/un-archive/delete, transfers, production), never by rebuilding from old purchase prices, so it always matches Inventory Balances.
 - Supply-invoice debts per branch use `src/lib/branchReceivables.ts` (invoice = items + transport + loading rounded up; linked collections first, unlinked ones oldest-first) stored in `branch_collections`, so status is derived and never drifts.
 - Purchase discounts (`src/lib/purchaseDiscounts.ts`): `total_amount` stores the net invoice after discounts (supplier debt) and `purchase_items.unit_cost` the net unit cost with the invoice discount allocated by line value (WAC); `purchase_items.total` stays gross so the form reopens unchanged.
+
+- Compute warehouse P&L through `warehousePnl.ts` using the historical applied rate on snapshot raw/packaging costs, never residual selling-price premiums, so manual pricing cannot fabricate overhead.
+- Hydrate company/location-scoped P&L local storage before persisting edits; keep storage keys paired with their loaded state so navigation cannot overwrite saved expenses.

@@ -15,3 +15,5 @@
 
 - Compute warehouse P&L through `warehousePnl.ts` using the historical applied rate on snapshot raw/packaging costs, never residual selling-price premiums, so manual pricing cannot fabricate overhead.
 - Hydrate company/location-scoped P&L local storage before persisting edits; keep storage keys paired with their loaded state so navigation cannot overwrite saved expenses.
+- Periodic warehouse COGS already includes waste; deduct only unallocated expenses after periodic gross profit, and reconcile inventory against transfer stock costs without applied overhead to avoid double counting.
+- Keep warehouse stocktake reporting read-only in `warehouseStocktakeReport.ts`, scoped to completed warehouse records and one selected stocktake; separate shortage/surplus counts and financial values without summing quantities or repeated stocktakes.

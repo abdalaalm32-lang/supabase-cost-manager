@@ -61,7 +61,7 @@ function useWarehouseData(companyId: string | undefined, warehouseIds: string[],
 
   const transferIds = (transfers || []).map((t: any) => t.id);
   const { data: transferItems = [] } = useQuery({
-    queryKey: [`whp-ti-${key}`, transferIds.length, transferIds.slice(0, 3).join(",")],
+    queryKey: [`whp-ti-${key}`, companyId, dateFromStr, dateToStr, idsKey, transferIds.join(",")],
     queryFn: async () => {
       if (transferIds.length === 0) return [];
       const all: any[] = [];
@@ -80,7 +80,7 @@ function useWarehouseData(companyId: string | undefined, warehouseIds: string[],
 
   const tiIds = (transferItems || []).map((t: any) => t.id);
   const { data: pricing = [] } = useQuery({
-    queryKey: [`whp-pr-${key}`, tiIds.length, tiIds.slice(0, 3).join(",")],
+    queryKey: [`whp-pr-${key}`, companyId, dateFromStr, dateToStr, idsKey, tiIds.join(",")],
     queryFn: async () => {
       if (tiIds.length === 0) return [];
       const all: any[] = [];
@@ -150,7 +150,22 @@ function useWarehouseData(companyId: string | undefined, warehouseIds: string[],
     enabled,
   });
 
-  return { transfers, transferItems, pricing, purchases, production, wasteRecs, openingStk, closingStk };
+  const closingIds = closingStk.map(s => s.id);
+  const { data: stocktakeItems = [] } = useQuery({
+    queryKey: [`whp-stocktake-variance-${key}`, companyId, closingIds.join(",")],
+    queryFn: async () => {
+      const rows: { counted_qty: number; book_qty: number; avg_cost: number }[] = [];
+      for (let i = 0; i < closingIds.length; i += 50) {
+        rows.push(...await fetchAllRows<{ counted_qty: number; book_qty: number; avg_cost: number }>((from, to) =>
+          supabase.from("stocktake_items").select("counted_qty, book_qty, avg_cost")
+            .in("stocktake_id", closingIds.slice(i, i + 50)).order("id").range(from, to)));
+      }
+      return rows;
+    },
+    enabled: enabled && closingIds.length > 0,
+  });
+
+  return { transfers, transferItems, pricing, purchases, production, wasteRecs, openingStk, closingStk, stocktakeItems };
 }
 
 
@@ -281,12 +296,13 @@ export const WarehousePnlTab: React.FC = () => {
     rows.push({ section: "مرجع - جرد", item: "(-) جرد آخر المدة", amount: -result.closingStock, pct: "" });
     rows.push({ section: "مرجع - جرد", item: "COGS (Periodic - محاسبي)", amount: result.periodicCogs, pct: "" });
     rows.push({ section: "مرجع - جرد", item: "مجمل الربح (Periodic)", amount: result.periodicGrossProfit, pct: "" });
-    if (result.wasteCost > 0) rows.push({ section: "مرجع - جرد", item: "(-) الفاقد", amount: -result.wasteCost, pct: "" });
     result.unallocatedExpenses.forEach((e) => rows.push({ section: "مرجع - جرد", item: `(-) ${e.name}`, amount: -e.amount, pct: "" }));
     rows.push({ section: "مرجع - جرد", item: result.periodicNetProfit >= 0 ? "صافي الربح (Periodic)" : "صافي الخسارة (Periodic)", amount: result.periodicNetProfit, pct: "" });
-    rows.push({ section: "تسوية", item: "(-) تكلفة التحويلات (Loaded Cost)", amount: -result.loadedTransferCost, pct: "" });
+    rows.push({ section: "تسوية", item: "(-) تكلفة مخزون التحويلات دون التحميل", amount: -(result.rawMaterialsCost + result.packagingLoaded), pct: "" });
     rows.push({ section: "تسوية", item: "(-) الفاقد المسجل", amount: -result.wasteCost, pct: "" });
-    rows.push({ section: "تسوية", item: "فرق غير مفسّر", amount: result.unexplainedVariance, pct: "" });
+    rows.push({ section: "تسوية", item: "فرق تسوية القيمة (ليس عجزًا / زيادة مثبتة بالجرد)", amount: result.unexplainedVariance, pct: "" });
+    rows.push({ section: "تسوية", item: "صافي فروق الجرد المسجلة (زيادة + / عجز −)", amount: result.recordedStocktakeVariance, pct: "" });
+    rows.push({ section: "تسوية", item: "باقي فرق القيمة بعد فصل الجرد — يحتاج مراجعة", amount: result.otherValueDifference, pct: "" });
     rows.push({ section: "جودة البيانات", item: "بنود بتسعير مسجّل / إجمالي البنود", amount: result.snapshotItems, pct: `${result.totalItems}` });
 
     return rows;
@@ -378,7 +394,6 @@ export const WarehousePnlTab: React.FC = () => {
 
     // Reference inventory closing block (Periodic mini P&L + reconciliation)
     let periodicExpRows = "";
-    if (result.wasteCost > 0) periodicExpRows += row("(-) الفاقد", `(${fmt(result.wasteCost)})`, "", { indent: true });
     result.unallocatedExpenses.forEach((e) => {
       periodicExpRows += row(`(-) ${e.name}`, `(${fmt(e.amount)})`, "", { indent: true });
     });
@@ -393,9 +408,11 @@ export const WarehousePnlTab: React.FC = () => {
       ${periodicExpRows}
       ${row(result.periodicNetProfit >= 0 ? "صافي الربح (Periodic)" : "صافي الخسارة (Periodic)", result.periodicNetProfit, "", { bold: true, bg: result.periodicNetProfit >= 0 ? "#d1fae5" : "#fee2e2", color: result.periodicNetProfit < 0 ? "#dc2626" : "#047857" })}
       ${sep}
-      ${row("(-) تكلفة التحويلات للفروع (Loaded Cost)", `(${fmt(result.loadedTransferCost)})`, "")}
+      ${row("(-) تكلفة مخزون التحويلات دون التحميل", `(${fmt(result.rawMaterialsCost + result.packagingLoaded)})`, "")}
       ${row("(-) الفاقد المسجل", `(${fmt(result.wasteCost)})`, "")}
-      ${row("فرق غير مفسّر (عجز / زيادة مخزون)", result.unexplainedVariance, "", { bold: true, bg: "#fef3c7" })}
+      ${row("فرق تسوية القيمة (ليس عجزًا / زيادة مثبتة بالجرد)", result.unexplainedVariance, "", { bold: true, bg: "#fef3c7" })}
+      ${row("صافي فروق الجرد المسجلة (زيادة + / عجز −)", result.recordedStocktakeVariance, "")}
+      ${row("باقي فرق القيمة بعد فصل الجرد — يحتاج مراجعة", result.otherValueDifference, "")}
     `;
 
 
@@ -753,9 +770,6 @@ export const WarehousePnlTab: React.FC = () => {
                     <td className="p-2 pr-4">{result.periodicGrossProfit >= 0 ? "مجمل الربح (Periodic)" : "مجمل الخسارة (Periodic)"}</td>
                     <td className="p-2 text-left tabular-nums">{fmt(result.periodicGrossProfit)}</td>
                   </tr>
-                  {result.wasteCost > 0 && (
-                    <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">(-) الفاقد</td><td className="p-2 text-left tabular-nums">({fmt(result.wasteCost)})</td></tr>
-                  )}
                   {result.unallocatedExpenses.map((e, i) => (
                     <tr key={i} className="border-b"><td className="p-2 pr-4 text-muted-foreground">(-) {e.name}</td><td className="p-2 text-left tabular-nums">({fmt(e.amount)})</td></tr>
                   ))}
@@ -764,7 +778,7 @@ export const WarehousePnlTab: React.FC = () => {
                     <td className={`p-3 text-left tabular-nums ${result.periodicNetProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{fmt(result.periodicNetProfit)}</td>
                   </tr>
                   <tr><td colSpan={2} className="p-2 pr-4 text-[10px] text-muted-foreground italic">
-                    * تكلفة الإنتاج ({fmt(result.productionCost)}) غير مضافة هنا لأن خاماتها محتسبة أصلًا ضمن المشتريات/رصيد أول المدة، والمنتج النهائي معدود في جرد آخر المدة.
+                    * الفاقد داخل COGS الدوري ولا يُخصم مرة أخرى. تكلفة الإنتاج ({fmt(result.productionCost)}) غير مضافة هنا لأن خاماتها محتسبة أصلًا ضمن المشتريات/رصيد أول المدة، والمنتج النهائي معدود في جرد آخر المدة.
                   </td></tr>
                 </tbody>
               </table>
@@ -775,14 +789,17 @@ export const WarehousePnlTab: React.FC = () => {
               <table className="w-full text-sm">
                 <tbody>
                   <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">COGS الدوري (جرد أول + مشتريات − جرد آخر)</td><td className="p-2 text-left tabular-nums">{fmt(result.periodicCogs)}</td></tr>
-                  <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">(-) تكلفة التحويلات للفروع (Loaded Cost)</td><td className="p-2 text-left tabular-nums">({fmt(result.loadedTransferCost)})</td></tr>
+                  <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">(-) تكلفة مخزون التحويلات دون التحميل</td><td className="p-2 text-left tabular-nums">({fmt(result.rawMaterialsCost + result.packagingLoaded)})</td></tr>
                   <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">(-) الفاقد المسجل</td><td className="p-2 text-left tabular-nums">({fmt(result.wasteCost)})</td></tr>
                   <tr className={`font-semibold ${Math.abs(result.unexplainedVariance) > 0.01 ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"}`}>
-                    <td className="p-2 pr-4">فرق غير مفسّر (عجز / زيادة مخزون)</td>
+                    <td className="p-2 pr-4">فرق تسوية القيمة (ليس عجزًا / زيادة مثبتة بالجرد)</td>
                     <td className="p-2 text-left tabular-nums">{fmt(result.unexplainedVariance)}</td>
                   </tr>
+                  <tr className="border-b"><td className="p-2 pr-4 text-muted-foreground">صافي فروق الجرد المسجلة (زيادة + / عجز −)</td><td className="p-2 text-left tabular-nums">{fmt(result.recordedStocktakeVariance)}</td></tr>
+                  <tr className="font-semibold"><td className="p-2 pr-4">باقي فرق القيمة بعد فصل الجرد — يحتاج مراجعة</td><td className="p-2 text-left tabular-nums">{fmt(result.otherValueDifference)}</td></tr>
                 </tbody>
               </table>
+              <p className="mt-3 text-xs text-muted-foreground">الفرق يقارن قيم الجرد بتكاليف الحركات التاريخية؛ تغير التقييم أو التسويات أو الحركات الناقصة قد يسبب فرقًا دون عجز كميات. لا يُرحّل هذا الفرق إلى الأرباح أو أرصدة المخزون.</p>
             </div>
           </div>
 

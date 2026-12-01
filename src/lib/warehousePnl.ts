@@ -9,6 +9,7 @@ export interface WarehousePnlData {
   wasteRecs: any[];
   openingStk: any[];
   closingStk: any[];
+  stocktakeItems?: { counted_qty: number | string; book_qty: number | string; avg_cost: number | string }[];
 }
 
 export function computeWarehousePnl(
@@ -183,7 +184,12 @@ export function computeWarehousePnl(
   const periodicCogs = goodsAvailable - closingStock;
 
   // Reconciliation: periodic vs perpetual
-  const unexplainedVariance = periodicCogs - loadedTransferCost - wasteCost;
+  // Inventory reconciliation excludes applied overhead (not physical stock value).
+  const unexplainedVariance = periodicCogs - baseLoadedCost - packagingLoaded - wasteCost;
+  const recordedStocktakeVariance = (d.stocktakeItems ?? []).reduce((sum, item) =>
+    sum + (Number(item.counted_qty) - Number(item.book_qty)) * Number(item.avg_cost), 0);
+  // Surplus reduces periodic COGS; reverse it to isolate other valuation/movement differences.
+  const otherValueDifference = unexplainedVariance + recordedStocktakeVariance;
 
 
   // Below-the-line: only truly unallocated expenses + waste
@@ -192,9 +198,9 @@ export function computeWarehousePnl(
   const netProfit = grossProfit - totalUnallocated - wasteCost;
   const netProfitPct = totalInternalSales > 0 ? (netProfit / totalInternalSales) * 100 : 0;
 
-  // Periodic (accounting reference) mini P&L: Sales − Periodic COGS − unallocated expenses − waste
+  // Physical closing stock already reflects waste: periodic COGS includes it.
   const periodicGrossProfit = totalInternalSales - periodicCogs;
-  const periodicNetProfit = periodicGrossProfit - totalUnallocated - wasteCost;
+  const periodicNetProfit = periodicGrossProfit - totalUnallocated;
 
   // Overhead variance (Over/Under Applied) — separate report
   const actualOverhead = actualOverheadExpenses.reduce((s, e) => s + e.amount, 0);
@@ -212,6 +218,7 @@ export function computeWarehousePnl(
     openingStock, closingStock,
     purchasesTotal, productionCost, productionQty, costPerKg,
     goodsAvailable, periodicCogs, unexplainedVariance,
+    recordedStocktakeVariance, otherValueDifference,
     periodicGrossProfit, periodicNetProfit, maxOverheadRate,
     snapshotItems, inferredItems, totalItems: snapshotItems + inferredItems,
 

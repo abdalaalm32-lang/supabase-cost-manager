@@ -23,7 +23,6 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
-import { WarehouseStocktakeReport } from "@/components/stocktake/WarehouseStocktakeReport";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -203,7 +202,7 @@ export const StocktakeListPage: React.FC = () => {
   };
 
   // Calculate difference values per stocktake
-  const { data: allStocktakeItems = [], isLoading: reportLoading } = useQuery({
+  const { data: allStocktakeItems = [] } = useQuery({
     queryKey: ["all-stocktake-items", companyId, stocktakes.map(s => s.id).join(",")],
     queryFn: async () => {
       const stIds = stocktakes.map((s: any) => s.id);
@@ -439,7 +438,6 @@ export const StocktakeListPage: React.FC = () => {
         <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input placeholder="بحث..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pr-9" />
       </div>
-      <WarehouseStocktakeReport records={stocktakes} items={allStocktakeItems} warehouses={warehouses} loading={isLoading || reportLoading} />
       <div className="flex items-center gap-2">
         <ExportButtons
           data={filtered.map((st: any) => ({ record: st.record_number || "—", date: st.date, type: st.type, location: getLocationName(st), status: st.is_edited ? "معدل" : st.status, actual: getActualValue(st.id).toFixed(2), diff: getDiffValue(st.id).toFixed(2) }))}

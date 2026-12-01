@@ -20,3 +20,10 @@ export function summarizeWarehouseStocktake(items: StocktakeReportItem[]) {
   }
   return { shortageCount, surplusCount, shortageValue, surplusValue, netValue: surplusValue - shortageValue };
 }
+
+export function summarizeWarehouseStocktakeRecord(
+  recordId: string,
+  items: (StocktakeReportItem & { stocktake_id: string })[],
+) {
+  return summarizeWarehouseStocktake(items.filter(item => item.stocktake_id === recordId));
+}

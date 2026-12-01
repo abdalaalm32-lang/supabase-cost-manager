@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { completedWarehouseStocktakes, summarizeWarehouseStocktake } from './warehouseStocktakeReport';
+import { completedWarehouseStocktakes, summarizeWarehouseStocktake, summarizeWarehouseStocktakeRecord } from './warehouseStocktakeReport';
 describe('warehouse stocktake report', () => {
+  it('isolates each report to its own stocktake even in the same warehouse', () => {
+    const items = [
+      { stocktake_id: 'first', book_qty: 3, counted_qty: 2, avg_cost: 100 },
+      { stocktake_id: 'second', book_qty: 1, counted_qty: 3, avg_cost: 20 },
+    ];
+    expect(summarizeWarehouseStocktakeRecord('first', items)).toEqual({ shortageCount: 1, surplusCount: 0, shortageValue: 100, surplusValue: 0, netValue: -100 });
+    expect(summarizeWarehouseStocktakeRecord('second', items)).toEqual({ shortageCount: 0, surplusCount: 1, shortageValue: 0, surplusValue: 40, netValue: 40 });
+  });
   it('includes warehouses only, never branch stocktakes', () => {
     const rows = [
       { id: 'warehouse', warehouse_id: 'w', status: 'مكتمل' },

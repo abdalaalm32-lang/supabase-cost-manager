@@ -28,6 +28,8 @@ import { useLocationStock } from "@/hooks/useLocationStock";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
+import { WarehouseStocktakeReport } from "@/components/stocktake/WarehouseStocktakeReport";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export const StocktakeDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -93,9 +95,8 @@ export const StocktakeDetailPage: React.FC = () => {
   const { data: stocktakeItems = [], isLoading: itemsLoading } = useQuery({
     queryKey: ["stocktake-items", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("stocktake_items").select("*").eq("stocktake_id", id!);
-      if (error) throw error;
-      return data;
+      if (!id) return [];
+      return fetchAllRows((from, to) => supabase.from("stocktake_items").select("*").eq("stocktake_id", id).order("id").range(from, to));
     },
     enabled: !!id,
   });
@@ -630,6 +631,8 @@ export const StocktakeDetailPage: React.FC = () => {
       </div>
 
       {/* Editable header (visible only when editing an archived stocktake) */}
+      <WarehouseStocktakeReport record={stocktake} items={stocktakeItems} warehouseName={locationName ?? "—"} loading={itemsLoading} />
+
       {isEditMode && (
         <div className="glass-card p-4 space-y-3">
           <p className="font-semibold text-sm mb-2">تعديل بيانات الجرد</p>

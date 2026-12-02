@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { applyBranchCostIn } from "@/lib/branchCostUtils";
+import { useBranchCosts } from "@/hooks/useBranchCosts";
 
 interface LocalIngredient {
   id?: string;
@@ -57,6 +58,7 @@ export const ProductionDetailPage: React.FC = () => {
   const [selectedUnit, setSelectedUnit] = useState("كجم");
   const [ingredients, setIngredients] = useState<LocalIngredient[]>([]);
   const [status, setStatus] = useState("مسودة");
+  const { getCost: getSiteCost, isReady: siteCostsReady } = useBranchCosts(locationId || null);
   const [recordNumber, setRecordNumber] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [periodFrom, setPeriodFrom] = useState<string>("");
@@ -235,7 +237,7 @@ export const ProductionDetailPage: React.FC = () => {
         code: si.code || "—",
         unit: si.stock_unit || "كجم",
         required_qty: 0,
-        unit_cost: Number(si.avg_cost) || 0,
+        unit_cost: getSiteCost(siId, si.avg_cost),
       };
     });
     setIngredients(prev => [...prev, ...newIngs]);
@@ -282,7 +284,7 @@ export const ProductionDetailPage: React.FC = () => {
               code: si?.code || "—",
               unit: si?.stock_unit || "كجم",
               required_qty: qtyInStockUnit,
-              unit_cost: Number(si?.avg_cost) || 0,
+              unit_cost: getSiteCost(ri.stock_item_id, si?.avg_cost),
             };
           });
           setIngredients(ings);
@@ -293,6 +295,22 @@ export const ProductionDetailPage: React.FC = () => {
       // silently fail - user can still add manually
     }
   };
+
+  // Editable records always price ingredients at the selected site's WAC (same as Inventory Balances);
+  // completed records keep their stored historical cost.
+  useEffect(() => {
+    if (!siteCostsReady || !locationId || status === "مكتمل") return;
+    setIngredients(prev => {
+      let changed = false;
+      const next = prev.map(ing => {
+        const si = allStockItems.find((s: any) => s.id === ing.stock_item_id);
+        const c = getSiteCost(ing.stock_item_id, si?.avg_cost ?? ing.unit_cost);
+        if (Math.abs(c - ing.unit_cost) > 1e-9) { changed = true; return { ...ing, unit_cost: c }; }
+        return ing;
+      });
+      return changed ? next : prev;
+    });
+  }, [siteCostsReady, locationId, status, allStockItems, ingredients.length]);
 
   // Cost calculations
   const totalComponentsCost = useMemo(() => {
@@ -863,7 +881,7 @@ export const ProductionDetailPage: React.FC = () => {
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{si.name}</p>
-                      <p className="text-xs text-muted-foreground">{si.stock_unit} • تكلفة: {Number(si.avg_cost).toFixed(2)}</p>
+                      <p className="text-xs text-muted-foreground">{si.stock_unit} • تكلفة: {getSiteCost(si.id, si.avg_cost).toFixed(2)}</p>
                     </div>
                   </label>
                 ))

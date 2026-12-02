@@ -21,3 +21,4 @@
 - Value editable stocktakes using site WAC via `stocktakeValuation.ts`; retain finalized stored costs and show current valuation separately, so historical P&L is not rewritten.
 - Print purchase, stocktake and individual supply invoices through escaped `transactionPrint.ts` with paginated detail fetches; include discounts and financial-only totals so printed documents do not omit data.
 - Cancel branch receivables in `branch_receivable_cancellations`, never delete transfers or payments; exclude cancelled invoices from debt allocation and retain linked payments without reallocating them so inventory and receipts remain intact.
+- Price production ingredients with the selected site's WAC via `useBranchCosts` (fallback global) while editable; completed records keep stored costs, so production matches Inventory Balances.

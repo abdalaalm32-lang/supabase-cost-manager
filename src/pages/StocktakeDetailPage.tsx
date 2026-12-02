@@ -29,12 +29,22 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { WarehouseStocktakeReport } from "@/components/stocktake/WarehouseStocktakeReport";
+import { useBranchCosts } from "@/hooks/useBranchCosts";
+import { stocktakeUnitCost } from "@/lib/stocktakeValuation";
+import { openPrintDocument, stocktakePrintDocument } from "@/lib/transactionPrint";
+import { Printer } from "lucide-react";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
 export const StocktakeDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { auth } = useAuth();
   const companyId = auth.profile?.company_id;
+  const { data: printCompanyName = "—" } = useQuery({ queryKey: ["print-company-name", companyId], enabled: !!companyId, queryFn: async () => {
+    if (!companyId) return "—";
+    const { data, error } = await supabase.from("companies").select("name").eq("id", companyId).single();
+    if (error) throw error;
+    return data.name;
+  } });
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -104,34 +114,11 @@ export const StocktakeDetailPage: React.FC = () => {
   const { data: allStockItems = [] } = useQuery({
     queryKey: ["stock-items-all", companyId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("stock_items").select("*").eq("active", true).order("code");
-      if (error) throw error;
-      return data;
+      if (!companyId) return [];
+      return fetchAllRows((from, to) => supabase.from("stock_items").select("*").eq("company_id", companyId).order("code").order("id").range(from, to));
     },
     enabled: !!companyId,
   });
-
-  // Sync avg_cost from stock_items when reopening a draft stocktake
-  const [costSynced, setCostSynced] = React.useState(false);
-  React.useEffect(() => {
-    if (costSynced || !stocktake || stocktake.status !== "مسودة") return;
-    if (stocktakeItems.length === 0 || allStockItems.length === 0) return;
-    
-    const doUpdates = async () => {
-      for (const item of stocktakeItems) {
-        if (!item.stock_item_id) continue;
-        const si = allStockItems.find((s: any) => s.id === item.stock_item_id);
-        if (!si) continue;
-        const latestCost = Number(si.avg_cost) || 0;
-        if (latestCost !== Number(item.avg_cost)) {
-          await supabase.from("stocktake_items").update({ avg_cost: latestCost }).eq("id", item.id);
-        }
-      }
-      queryClient.invalidateQueries({ queryKey: ["stocktake-items", id] });
-    };
-    doUpdates();
-    setCostSynced(true);
-  }, [stocktake, stocktakeItems, allStockItems, costSynced, id, queryClient]);
 
   const { data: departments = [] } = useQuery({
     queryKey: ["departments-active", companyId],
@@ -264,7 +251,19 @@ export const StocktakeDetailPage: React.FC = () => {
     return (stocktake as any)?.department_id || null;
   }, [stocktake]);
 
-  const { getLocationStock } = useLocationStock(stocktakeLocationId, stocktakeLocationType, stocktakeDeptId);
+  const isEditMode = stocktake?.status === "مؤرشف" && new URLSearchParams(window.location.search).get("edit") === "true" && new URLSearchParams(window.location.search).get("view") !== "true";
+  const isEditable = (stocktake?.status === "مسودة" || isEditMode) && new URLSearchParams(window.location.search).get("view") !== "true";
+  const costLocationId = isEditMode ? editLocationId : stocktakeLocationId;
+  const { getLocationStock, isReady: stockReady } = useLocationStock(costLocationId, isEditMode ? editLocationType : stocktakeLocationType);
+  const { getCost: getSiteCost, costMap, isLoading: costsLoading, isReady: costsReady } = useBranchCosts(costLocationId);
+  const getItemCost = (item: any) => stocktakeUnitCost(item.avg_cost, costMap.get(item.stock_item_id), allStockItems.find(s => s.id === item.stock_item_id)?.avg_cost, isEditable);
+  const currentValuation = stocktakeItems.reduce((sum, item) => sum + Number(item.counted_qty) * getSiteCost(item.stock_item_id, allStockItems.find(s => s.id === item.stock_item_id)?.avg_cost), 0);
+  const handlePrint = () => {
+    if (!stocktake) return;
+    const items = stocktakeItems.map(item => ({ ...item, counted_qty: Number(localQty[item.id] ?? item.counted_qty), avg_cost: getItemCost(item), stock_items: allStockItems.find(s => s.id === item.stock_item_id) }));
+    try { openPrintDocument(stocktakePrintDocument(stocktake, items, locationName, printCompanyName, departments.find(d => d.id === stocktakeDeptId)?.name ?? "كل الأقسام", isEditable ? undefined : currentValuation)); }
+    catch (error) { toast({ title: "تعذر الطباعة", description: error instanceof Error ? error.message : "حاول مرة أخرى", variant: "destructive" }); }
+  };
 
   const getStockItemInfo = useCallback((siId: string | null) => {
     if (!siId) return null;
@@ -287,7 +286,7 @@ export const StocktakeDetailPage: React.FC = () => {
   const existingStockItemIds = useMemo(() => new Set(stocktakeItems.map((i: any) => i.stock_item_id)), [stocktakeItems]);
 
   const availableItems = useMemo(() => {
-    let items = allStockItems.filter((s: any) => !existingStockItemIds.has(s.id));
+    let items = allStockItems.filter((s: any) => s.active && !existingStockItemIds.has(s.id));
     if (filterDept !== "all") {
       items = items.filter((s: any) => {
         const allDepts = itemAllDepartments.get(s.id);
@@ -336,17 +335,18 @@ export const StocktakeDetailPage: React.FC = () => {
   };
 
   const handleAddItems = async () => {
-    if (selectedItemIds.size === 0) return;
+    if (selectedItemIds.size === 0 || !id || !costsReady || !stockReady) return;
     const rows = Array.from(selectedItemIds).map(siId => {
-      const si = allStockItems.find((s: any) => s.id === siId)!;
+      const si = allStockItems.find((s: any) => s.id === siId);
+      if (!si) throw new Error("الصنف غير موجود");
       // Use per-location stock as book_qty instead of global current_stock
       const locationBookQty = stocktakeLocationId ? getLocationStock(siId) : Number(si.current_stock) || 0;
       return {
-        stocktake_id: id!,
+        stocktake_id: id,
         stock_item_id: siId,
         counted_qty: 0,
         book_qty: locationBookQty,
-        avg_cost: Number(si.avg_cost) || 0,
+        avg_cost: getSiteCost(siId, si.avg_cost),
       };
     });
     const { error } = await supabase.from("stocktake_items").insert(rows);
@@ -387,26 +387,29 @@ export const StocktakeDetailPage: React.FC = () => {
   };
 
   // Check if this is an edit of an archived stocktake
-  const isEditMode = stocktake?.status === "مؤرشف" && new URLSearchParams(window.location.search).get("edit") === "true";
+
 
   // Save as draft - persist counted quantities without changing status
   const handleSaveAsDraft = async () => {
+    if (!isEditable || !costsReady || !costLocationId || !id) return;
     for (const item of stocktakeItems) {
       const qty = Number(localQty[item.id] ?? item.counted_qty);
-      if (qty !== Number(item.counted_qty)) {
-        await supabase.from("stocktake_items").update({ counted_qty: qty }).eq("id", item.id);
+      if (qty !== Number(item.counted_qty) || getItemCost(item) !== Number(item.avg_cost)) {
+        const { error } = await supabase.from("stocktake_items").update({ counted_qty: qty, avg_cost: getItemCost(item) }).eq("id", item.id);
+        if (error) { toast({ title: "تعذر حفظ تكلفة الجرد", description: error.message, variant: "destructive" }); return; }
       }
     }
 
     const totalActual = stocktakeItems.reduce((sum: number, item: any) => {
       const qty = Number(localQty[item.id] ?? item.counted_qty);
-      return sum + qty * Number(item.avg_cost);
+      return sum + qty * getItemCost(item);
     }, 0);
 
-    await supabase.from("stocktakes").update({
+    const { error } = await supabase.from("stocktakes").update({
       notes,
       total_actual_value: totalActual,
-    }).eq("id", id!);
+    }).eq("id", id);
+    if (error) { toast({ title: "تعذر حفظ الجرد", description: error.message, variant: "destructive" }); return; }
 
     queryClient.invalidateQueries({ queryKey: ["stocktake", id] });
     queryClient.invalidateQueries({ queryKey: ["stocktake-items", id] });
@@ -415,17 +418,19 @@ export const StocktakeDetailPage: React.FC = () => {
   };
 
   const handleSave = async () => {
+    if (!isEditable || !costsReady || !costLocationId || !id) return;
     // Save items
     for (const item of stocktakeItems) {
       const qty = Number(localQty[item.id] ?? item.counted_qty);
-      if (qty !== Number(item.counted_qty)) {
-        await supabase.from("stocktake_items").update({ counted_qty: qty }).eq("id", item.id);
+      if (qty !== Number(item.counted_qty) || getItemCost(item) !== Number(item.avg_cost)) {
+        const { error } = await supabase.from("stocktake_items").update({ counted_qty: qty, avg_cost: getItemCost(item) }).eq("id", item.id);
+        if (error) { toast({ title: "تعذر حفظ تكلفة الجرد", description: error.message, variant: "destructive" }); return; }
       }
     }
 
     const totalActual = stocktakeItems.reduce((sum: number, item: any) => {
       const qty = Number(localQty[item.id] ?? item.counted_qty);
-      return sum + qty * Number(item.avg_cost);
+      return sum + qty * getItemCost(item);
     }, 0);
 
     if (isEditMode) {
@@ -555,7 +560,7 @@ export const StocktakeDetailPage: React.FC = () => {
     stocktakeItems.forEach((item: any) => {
       const countedQty = Number(localQty[item.id] ?? item.counted_qty);
       const bookQty = Number(item.book_qty);
-      const avgCost = Number(item.avg_cost);
+      const avgCost = getItemCost(item);
       const value = countedQty * avgCost;
       const bookValue = bookQty * avgCost;
       const diff = countedQty - bookQty;
@@ -566,9 +571,8 @@ export const StocktakeDetailPage: React.FC = () => {
     });
 
     return { totalBookValue, totalCountedValue, totalValue: totalCountedValue, totalDiffValue };
-  }, [stocktakeItems, localQty]);
+  }, [stocktakeItems, localQty, costMap, allStockItems, isEditable]);
 
-  const isEditable = stocktake?.status === "مسودة" || isEditMode;
   const isArchived = stocktake?.status === "مؤرشف" && !isEditMode;
 
   if (stLoading) return <div className="p-8 text-center text-muted-foreground">جاري التحميل...</div>;
@@ -582,6 +586,7 @@ export const StocktakeDetailPage: React.FC = () => {
           <ArrowRight size={18} />
         </Button>
         <h1 className="text-2xl font-bold">تفاصيل الجرد - {stocktake.record_number}</h1>
+        <Button variant="outline" onClick={handlePrint} disabled={itemsLoading || costsLoading}><Printer size={16} /> طباعة</Button>
         {isEditMode && (
           <span className="px-3 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-700">وضع التعديل</span>
         )}
@@ -600,7 +605,7 @@ export const StocktakeDetailPage: React.FC = () => {
           <div className="flex items-center justify-center mb-2">
             <DollarSign size={18} className="text-primary" />
           </div>
-          <p className="text-xs text-muted-foreground mb-1">إجمالي القيمة الفعلية</p>
+          <p className="text-xs text-muted-foreground mb-1">{isEditable ? "إجمالي القيمة الفعلية" : "إجمالي قيمة الجرد المسجلة"}</p>
           <p className="font-semibold text-sm">{totals.totalValue.toFixed(2)}</p>
         </div>
         <div className="glass-card p-4 text-center">
@@ -630,6 +635,10 @@ export const StocktakeDetailPage: React.FC = () => {
         </div>
       </div>
 
+      {!isEditable && !costsLoading && <section className="border-y py-4 space-y-2">
+        <p className="text-sm">قيمة الكميات المجردة بمتوسط تكلفة الموقع الحالي: <strong>{currentValuation.toFixed(2)} ج.م</strong></p>
+        <p className="text-xs text-muted-foreground">قيمة الجرد المسجلة {totals.totalValue.toFixed(2)} ج.م محفوظة بتكلفته وقت التسجيل؛ قد تختلف عن التقييم الحالي بعد تغير التكلفة أو حركة المخزون.</p>
+      </section>}
       {/* Editable header (visible only when editing an archived stocktake) */}
       <WarehouseStocktakeReport record={stocktake} items={stocktakeItems} warehouseName={locationName ?? "—"} loading={itemsLoading} />
 
@@ -742,7 +751,7 @@ export const StocktakeDetailPage: React.FC = () => {
               <TableHead className="text-right">وحدة التخزين</TableHead>
               {stocktakeLocationType === "warehouse" && <TableHead className="text-right">الرصيد الدفتري</TableHead>}
               <TableHead className="text-right">الرصيد الفعلي</TableHead>
-              <TableHead className="text-right">متوسط التكلفة</TableHead>
+              <TableHead className="text-right">{isEditable ? "متوسط تكلفة الموقع" : "متوسط التكلفة المسجل"}</TableHead>
               <TableHead className="text-right">القيمة</TableHead>
               {stocktakeLocationType === "warehouse" && <TableHead className="text-right">الفارق</TableHead>}
               {stocktakeLocationType === "warehouse" && <TableHead className="text-right">قيمة الفارق</TableHead>}
@@ -769,10 +778,10 @@ export const StocktakeDetailPage: React.FC = () => {
                   const si = getStockItemInfo(item.stock_item_id);
                   const countedQty = Number(getCountedQty(item));
                   const bookQty = Number(item.book_qty);
-                  const avgCost = Number(item.avg_cost);
+                  const avgCost = getItemCost(item);
                   const value = countedQty * avgCost;
                   const rawDiff = countedQty - bookQty;
-                  const diff = Math.abs(rawDiff) < 0.005 ? 0 : rawDiff;
+                  const diff = Math.abs(rawDiff) < 0.0005 ? 0 : rawDiff;
                   const rawDiffValue = diff * avgCost;
                   const diffValue = Math.abs(rawDiffValue) < 0.005 ? 0 : rawDiffValue;
 
@@ -781,26 +790,26 @@ export const StocktakeDetailPage: React.FC = () => {
                       <TableCell className="font-mono text-xs">{si?.code || "—"}</TableCell>
                       <TableCell className="font-medium">{si?.name || "—"}</TableCell>
                       <TableCell>{si?.stock_unit || "—"}</TableCell>
-                      {stocktakeLocationType === "warehouse" && <TableCell>{bookQty.toFixed(2)}</TableCell>}
+                      {stocktakeLocationType === "warehouse" && <TableCell>{bookQty.toFixed(3)}</TableCell>}
                       <TableCell>
                         {isEditable ? (
                           <Input
                             type="number"
                             min="0"
-                            step="0.01"
+                            step="0.001"
                             value={getCountedQty(item)}
                             onChange={e => handleQtyChange(item.id, e.target.value)}
                             className="w-24 h-8 text-sm"
                           />
                         ) : (
-                          <span>{countedQty.toFixed(2)}</span>
+                          <span>{countedQty.toFixed(3)}</span>
                         )}
                       </TableCell>
                       <TableCell>{avgCost.toFixed(2)}</TableCell>
                       <TableCell className="font-semibold">{value.toFixed(2)}</TableCell>
                       {stocktakeLocationType === "warehouse" && (
                         <TableCell className={cn("font-semibold", diff > 0 ? "text-green-600" : diff < 0 ? "text-red-600" : "")}>
-                          {diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2)}
+                          {diff > 0 ? `+${diff.toFixed(3)}` : diff.toFixed(3)}
                         </TableCell>
                       )}
                       {stocktakeLocationType === "warehouse" && (
@@ -843,11 +852,11 @@ export const StocktakeDetailPage: React.FC = () => {
       {isEditable && (
         <div className="flex gap-3">
           {stocktake?.status === "مسودة" && (
-            <Button variant="outline" onClick={handleSaveAsDraft}>
+            <Button variant="outline" onClick={handleSaveAsDraft} disabled={!costsReady}>
               <Save size={16} /> حفظ كمسودة
             </Button>
           )}
-          <Button onClick={handleSave}>
+          <Button onClick={handleSave} disabled={!costsReady}>
             <Save size={16} /> {isEditMode ? "حفظ التعديلات" : "حفظ الجرد"}
           </Button>
         </div>

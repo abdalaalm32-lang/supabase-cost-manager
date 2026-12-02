@@ -29,6 +29,20 @@
       "when": 1796015540917,
       "tag": "0003_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796181954440,
+      "tag": "0004_add_branch_receivable_cancellations",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796182007777,
+      "tag": "0005_optimize_receivable_cancellation_policies",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,49 @@ export type Database = {
         }
         Relationships: []
       }
+      branch_receivable_cancellations: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string
+          id: string
+          reason: string
+          transfer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          reason: string
+          transfer_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          reason?: string
+          transfer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "branch_receivable_cancellations_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "branch_receivable_cancellations_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: true
+            referencedRelation: "transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       branch_supply_policies: {
         Row: {
           branch_id: string

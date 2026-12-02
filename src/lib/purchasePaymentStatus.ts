@@ -63,6 +63,11 @@ export function getPurchasePaymentSummary(
   return { total, prepaid, linkedPaid: linked, paid, remaining, status, label: PAYMENT_STATUS_LABELS[status] };
 }
 
+/** Outstanding payable is only meaningful for a credit invoice, not a cash purchase. */
+export function getSupplierDue(order: Parameters<typeof getPurchasePaymentSummary>[0], linkedPaid = 0): number | null {
+  return order.payment_type === "آجل" ? Math.max(getPurchasePaymentSummary(order, linkedPaid).remaining, 0) : null;
+}
+
 export interface StatementEntry {
   date: string;
   description: string;

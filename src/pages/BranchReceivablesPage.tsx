@@ -1,3 +1,5 @@
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { openPrintDocument, printDocument } from "@/lib/transactionPrint";
 import React, { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,6 +25,12 @@ const statusVariant: Record<PayStatus, "destructive" | "secondary" | "default"> 
 export const BranchReceivablesPage: React.FC = () => {
   const { auth } = useAuth();
   const companyId = auth.profile?.company_id;
+  const { data: printCompanyName = "—" } = useQuery({ queryKey: ["print-company-name", companyId], enabled: !!companyId, queryFn: async () => {
+    if (!companyId) return "—";
+    const { data, error } = await supabase.from("companies").select("name").eq("id", companyId).single();
+    if (error) throw error;
+    return data.name;
+  } });
   const qc = useQueryClient();
   const [branchFilter, setBranchFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | PayStatus>("all");
@@ -33,15 +41,36 @@ export const BranchReceivablesPage: React.FC = () => {
   const [form, setForm] = useState({ branch_id: "", transfer_id: "none", amount: "", payment_date: new Date().toISOString().slice(0, 10), payment_method: "نقدي", notes: "" });
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [cancelInvoice, setCancelInvoice] = useState<{id:string;record_number:string | null} | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const { data: cancellations = [], isLoading: cancellationsLoading, isError: cancellationsError } = useQuery({ queryKey: ["branch-receivable-cancellations",companyId], enabled: !!companyId, queryFn: async () => {
+    if (!companyId) return [];
+    return fetchAllRows<any>((from,to) => supabase.from("branch_receivable_cancellations").select("*").eq("company_id",companyId).order("id").range(from,to));
+  }});
+  const cancelledIds = useMemo(() => new Set<string>(cancellations.map(c=>c.transfer_id)),[cancellations]);
+  const cancelReceivable = async () => {
+    if (!cancelInvoice || !companyId || !auth.user || !cancelReason.trim() || cancelling) return;
+    setCancelling(true);
+    const { error } = await supabase.from("branch_receivable_cancellations").insert({company_id:companyId,transfer_id:cancelInvoice.id,reason:cancelReason.trim(),created_by:auth.user.id});
+    setCancelling(false);
+    if (error) { toast.error(error.message); return; }
+    await qc.invalidateQueries({queryKey:["branch-receivable-cancellations",companyId]});
+    setCancelInvoice(null); setCancelReason("");
+    toast.success("تم إلغاء المديونية دون تغيير إذن التحويل أو المخزون");
+  };
 
   const { data: branches = [] } = useQuery({ queryKey: ["branches-lite", companyId], enabled: !!companyId, queryFn: async () => (await supabase.from("branches").select("id, name, code").eq("company_id", companyId!)).data ?? [] });
   const { data: warehouses = [] } = useQuery({ queryKey: ["warehouses-lite", companyId], enabled: !!companyId, queryFn: async () => (await supabase.from("warehouses").select("id, name, code").eq("company_id", companyId!)).data ?? [] });
   const { data: policies = [] } = useQuery({ queryKey: ["branch-policies-lite", companyId], enabled: !!companyId, queryFn: async () => ((await (supabase as any).from("branch_supply_policies").select("branch_id, transportation_cost, loading_cost, is_active").eq("company_id", companyId)).data ?? []) });
-  const { data: transfers = [] } = useQuery({ queryKey: ["supply-transfers", companyId], enabled: !!companyId, queryFn: async () => (await supabase.from("transfers").select("*").eq("company_id", companyId!).order("created_at", { ascending: false })).data ?? [] });
+  const { data: transfers = [] } = useQuery({ queryKey: ["supply-transfers", companyId], enabled: !!companyId, queryFn: async () => {
+    if (!companyId) return [];
+    return fetchAllRows<any>((from,to)=>supabase.from("transfers").select("*").eq("company_id",companyId).order("created_at",{ascending:false}).order("id").range(from,to));
+  }});
   const { data: collections = [] } = useQuery({ queryKey: ["branch-collections", companyId], enabled: !!companyId, queryFn: async () => {
-    const { data, error } = await (supabase as any).from("branch_collections").select("*").eq("company_id", companyId).order("payment_date", { ascending: false });
-    if (error) throw error; return data ?? [];
-  } });
+    if (!companyId) return [];
+    return fetchAllRows<any>((from,to)=>supabase.from("branch_collections").select("*").eq("company_id",companyId).order("payment_date",{ascending:false}).order("id").range(from,to));
+  }});
 
   const branchName = (id: string) => (branches as any[]).find((b) => b.id === id)?.name ?? "—";
 
@@ -56,16 +85,16 @@ export const BranchReceivablesPage: React.FC = () => {
         const p = pol[t.destination_id]; const active = p?.is_active !== false;
         const transport = Number(t.transportation_cost ?? 0) > 0 ? Number(t.transportation_cost) : active ? Number(p?.transportation_cost ?? 0) : 0;
         const loading = Number(t.loading_cost ?? 0) > 0 ? Number(t.loading_cost) : active ? Number(p?.loading_cost ?? 0) : 0;
-        return { id: t.id, branch_id: t.destination_id, date: t.date, record_number: t.record_number, amount: invoiceAmount(Number(t.total_cost ?? 0), transport, loading) };
+        return { id: t.id, branch_id: t.destination_id, date: t.date, record_number: t.record_number, source_id: t.source_id, transport, loading, items_cost: Number(t.total_cost ?? 0), amount: invoiceAmount(Number(t.total_cost ?? 0), transport, loading) };
       });
   }, [transfers, warehouses, branches, policies]);
 
-  const { paid } = useMemo(() => allocateCollections(invoices, collections as any[]), [invoices, collections]);
+  const { paid } = useMemo(() => allocateCollections(invoices, collections as any[], cancelledIds), [invoices, collections, cancelledIds]);
 
-  const allRows = useMemo(() => invoices.map((i) => {
+  const allRows = useMemo(() => invoices.filter(i => !cancelledIds.has(i.id)).map((i) => {
     const p = paid.get(i.id) ?? 0;
     return { ...i, paid: p, remaining: Math.max(i.amount - p, 0), status: payStatus(i.amount, p) };
-  }), [invoices, paid]);
+  }), [invoices, paid, cancelledIds]);
 
   const rows = useMemo(
     () => allRows.filter((r) => isWithinDateRange(r.date, fromDate, toDate)),
@@ -101,6 +130,7 @@ export const BranchReceivablesPage: React.FC = () => {
 
   const save = async () => {
     const amount = Number(form.amount);
+    if (cancellationsLoading || cancellationsError) { toast.error("انتظر اكتمال تحميل المديونيات"); return; }
     if (!form.branch_id || !(amount > 0)) { toast.error("اختر الفرع واكتب مبلغاً صحيحاً"); return; }
     setSaving(true);
     const { error } = await (supabase as any).from("branch_collections").insert({
@@ -126,6 +156,20 @@ export const BranchReceivablesPage: React.FC = () => {
 
   const recordOf = (id: string | null) => (id ? invoices.find((i) => i.id === id)?.record_number ?? "—" : "دفعة على الحساب");
   const periodLabel = fromDate || toDate ? `${fromDate || "من البداية"} — ${toDate || "حتى الآن"}` : "كل الفترات";
+
+  const handlePrintInvoice = async (invoice: typeof allRows[number]) => {
+    const popup = window.open("", "_blank");
+    try {
+      const items = await fetchAllRows<any>((from,to) => supabase.from("transfer_items").select("*, stock_items(code, name, stock_unit)").eq("transfer_id", invoice.id).order("id").range(from,to));
+      const record = transfers.find(t => t.id === invoice.id);
+      const html = printDocument(`فاتورة توريد ${invoice.record_number ?? ""}`,
+        [["الشركة",printCompanyName],["المخزن",warehouses.find(w => w.id === invoice.source_id)?.name ?? "—"],["الفرع",branchName(invoice.branch_id)],["التاريخ",invoice.date],["الحالة",statusLabel[invoice.status]],["ملاحظات",record?.notes ?? "—"]],
+        ["م","الكود","الصنف","الوحدة","الكمية","سعر التوريد","قيمة الصنف"],
+        items.map((item,index)=>[index+1,item.code ?? item.stock_items?.code,item.name ?? item.stock_items?.name,item.unit ?? item.stock_items?.stock_unit,Number(item.quantity).toFixed(3),Number(item.avg_cost).toFixed(3),(Number(item.quantity)*Number(item.avg_cost)).toFixed(2)]),
+        [["إجمالي الأصناف",fmt(invoice.items_cost)],["تكلفة النقل",fmt(invoice.transport)],["تكلفة التحميل",fmt(invoice.loading)],["الإجمالي بعد التقريب لأعلى",fmt(invoice.amount)],["المحصّل",fmt(invoice.paid)],["المتبقي",fmt(invoice.remaining)]]);
+      openPrintDocument(html,popup);
+    } catch(error) { popup?.close(); toast.error(error instanceof Error ? error.message : "تعذر الطباعة"); }
+  };
 
   const handlePrint = () => {
     if (filtered.length === 0) { toast.error("لا توجد فواتير للطباعة"); return; }
@@ -250,7 +294,7 @@ export const BranchReceivablesPage: React.FC = () => {
                   <TableCell className="text-center tabular-nums text-emerald-500">{fmt(r.paid)}</TableCell>
                   <TableCell className="text-center tabular-nums text-destructive">{fmt(r.remaining)}</TableCell>
                   <TableCell className="text-center"><Badge variant={statusVariant[r.status]}>{statusLabel[r.status]}</Badge></TableCell>
-                  <TableCell>{r.remaining > 0 && <Button size="sm" variant="outline" onClick={() => { setForm((f) => ({ ...f, branch_id: r.branch_id, transfer_id: r.id, amount: String(r.remaining) })); setOpen(true); }}>تحصيل</Button>}</TableCell>
+                  <TableCell><div className="flex items-center gap-1"><Button size="icon" variant="ghost" title="طباعة الفاتورة" aria-label={`طباعة الفاتورة ${r.record_number}`} onClick={() => handlePrintInvoice(r)}><Printer size={16} /></Button><Button size="icon" variant="ghost" className="text-destructive" title="إلغاء مديونية الفاتورة" aria-label={`إلغاء مديونية ${r.record_number}`} onClick={() => {setCancelInvoice(r);setCancelReason("");}} disabled={cancellationsLoading || cancellationsError}><Trash2 size={16} /></Button>{r.remaining > 0 && <Button size="sm" variant="outline" onClick={() => { setForm((f) => ({ ...f, branch_id: r.branch_id, transfer_id: r.id, amount: String(r.remaining) })); setOpen(true); }}>تحصيل</Button>}</div></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -299,6 +343,15 @@ export const BranchReceivablesPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={!!cancelInvoice} onOpenChange={o => {if (!o && !cancelling) setCancelInvoice(null);}}>
+        <AlertDialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto"><AlertDialogHeader>
+          <AlertDialogTitle>إلغاء مديونية {cancelInvoice?.record_number}</AlertDialogTitle>
+          <AlertDialogDescription>هل أنت متأكد؟ سيتم إلغاء المديونية فقط. إذن التحويل وحركة المخزون والتحصيلات السابقة ستبقى محفوظة، ولن تُنقل الدفعات المرتبطة بهذه الفاتورة تلقائياً لفاتورة أخرى.</AlertDialogDescription>
+        </AlertDialogHeader><div className="space-y-2"><Label htmlFor="cancel-reason">سبب الإلغاء</Label><Input id="cancel-reason" value={cancelReason} onChange={e=>setCancelReason(e.target.value)} /></div>
+        <AlertDialogFooter><AlertDialogCancel disabled={cancelling}>لا</AlertDialogCancel><Button variant="destructive" disabled={cancelling || !cancelReason.trim()} onClick={cancelReceivable}>{cancelling ? "جاري الإلغاء..." : "نعم، إلغاء المديونية"}</Button></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
+      {cancellationsError && <p className="text-destructive">تعذر تحميل سجل الإلغاءات؛ حاول إعادة تحميل الصفحة قبل تسجيل تحصيل.</p>}
+      {cancellations.length > 0 && <section className="space-y-3 border-t pt-4"><h2 className="text-lg font-semibold">المديونيات الملغاة</h2><Table><TableHeader><TableRow><TableHead>الفاتورة</TableHead><TableHead>الفرع</TableHead><TableHead>سبب الإلغاء</TableHead><TableHead>تاريخ الإلغاء</TableHead></TableRow></TableHeader><TableBody>{cancellations.map(c=>{const invoice=invoices.find(i=>i.id===c.transfer_id);return <TableRow key={c.id}><TableCell>{invoice?.record_number ?? "—"}</TableCell><TableCell>{invoice ? branchName(invoice.branch_id) : "—"}</TableCell><TableCell>{c.reason}</TableCell><TableCell>{new Date(c.created_at).toLocaleDateString("ar-EG")}</TableCell></TableRow>;})}</TableBody></Table></section>}
       <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
         <AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف التحصيل</AlertDialogTitle><AlertDialogDescription>هل أنت متأكد من حذف هذا التحصيل؟</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>لا</AlertDialogCancel><AlertDialogAction onClick={remove}>نعم</AlertDialogAction></AlertDialogFooter></AlertDialogContent>

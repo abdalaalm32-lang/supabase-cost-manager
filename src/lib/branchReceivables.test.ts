@@ -5,6 +5,18 @@ const inv = [
   { id: "b", branch_id: "b1", date: "2026-11-05", amount: 500 },
 ];
 describe("branch receivables", () => {
+  it("cancels only the receivable without mutating transfer data", () => {
+    const before = JSON.stringify(inv);
+    const result = allocateCollections(inv, [], new Set(["a"]));
+    expect(result.paid.has("a")).toBe(false);
+    expect(result.paid.has("b")).toBe(true);
+    expect(JSON.stringify(inv)).toBe(before);
+  });
+  it("keeps linked payments on cancelled invoices without silently paying another invoice", () => {
+    const result = allocateCollections(inv, [{id:"c",branch_id:"b1",transfer_id:"a",amount:200}], new Set(["a"]));
+    expect(result.cancelledLinked.get("a")).toBe(200);
+    expect(result.paid.get("b")).toBe(0);
+  });
   it("linked collection pays its invoice", () => {
     const { paid } = allocateCollections(inv, [{ id: "1", branch_id: "b1", transfer_id: "b", amount: 200 }]);
     expect(paid.get("b")).toBe(200);

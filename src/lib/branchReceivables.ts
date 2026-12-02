@@ -5,25 +5,30 @@ export interface Collection { id: string; branch_id: string; transfer_id: string
 export type PayStatus = "unpaid" | "partial" | "paid";
 
 /** Paid per invoice: linked collections first, then unlinked branch collections oldest invoice first. */
-export function allocateCollections(invoices: ReceivableInvoice[], collections: Collection[]) {
+export function allocateCollections(invoices: ReceivableInvoice[], collections: Collection[], cancelledIds: ReadonlySet<string> = new Set()) {
+  invoices = invoices.filter(i => !cancelledIds.has(i.id));
   const paid = new Map<string, number>();
+  const cancelledLinked = new Map<string, number>();
   invoices.forEach((i) => paid.set(i.id, 0));
   const unlinked = new Map<string, number>();
   collections.forEach((c) => {
-    const amt = Number(c.amount) || 0;
-    if (c.transfer_id && paid.has(c.transfer_id)) paid.set(c.transfer_id, paid.get(c.transfer_id)! + amt);
+    const amt = Number(c.amount) ?? 0;
+    if (c.transfer_id && cancelledIds.has(c.transfer_id)) {
+      cancelledLinked.set(c.transfer_id, (cancelledLinked.get(c.transfer_id) ?? 0) + amt);
+    }
+    else if (c.transfer_id && paid.has(c.transfer_id)) paid.set(c.transfer_id, (paid.get(c.transfer_id) ?? 0) + amt);
     else unlinked.set(c.branch_id, (unlinked.get(c.branch_id) ?? 0) + amt);
   });
   const sorted = [...invoices].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   sorted.forEach((inv) => {
     let pool = unlinked.get(inv.branch_id) ?? 0;
     if (pool <= 0) return;
-    const due = Math.max(inv.amount - paid.get(inv.id)!, 0);
+    const due = Math.max(inv.amount - (paid.get(inv.id) ?? 0), 0);
     const use = Math.min(due, pool);
-    paid.set(inv.id, paid.get(inv.id)! + use);
+    paid.set(inv.id, (paid.get(inv.id) ?? 0) + use);
     unlinked.set(inv.branch_id, pool - use);
   });
-  return { paid, unallocated: unlinked };
+  return { paid, unallocated: unlinked, cancelledLinked };
 }
 
 export const payStatus = (amount: number, paid: number): PayStatus =>

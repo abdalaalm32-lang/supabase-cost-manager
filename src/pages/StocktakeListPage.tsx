@@ -1,3 +1,4 @@
+import { openPrintDocument, stocktakePrintDocument } from "@/lib/transactionPrint";
 import React, { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +41,12 @@ type FilterTab = "مكتمل" | "مؤرشف" | "معدل";
 export const StocktakeListPage: React.FC = () => {
   const { auth } = useAuth();
   const companyId = auth.profile?.company_id;
+  const { data: printCompanyName = "—" } = useQuery({ queryKey: ["print-company-name", companyId], enabled: !!companyId, queryFn: async () => {
+    if (!companyId) return "—";
+    const { data, error } = await supabase.from("companies").select("name").eq("id", companyId).single();
+    if (error) throw error;
+    return data.name;
+  } });
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -281,129 +288,12 @@ export const StocktakeListPage: React.FC = () => {
   };
 
   const handlePrintStocktake = async (record: any) => {
-    const { data: items } = await supabase
-      .from("stocktake_items")
-      .select("*, stock_items(name, code, stock_unit)")
-      .eq("stocktake_id", record.id);
-
-    const dateStr = new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
-    const logoSrc = `${window.location.origin}/logo.png`;
-    const locName = getLocationName(record);
-
-    const isBranch = !!record.branch_id;
-
-    let itemsHTML = "";
-    let totalDiffValue = 0;
-    (items || []).forEach((item: any, idx: number) => {
-      const diff = Number(item.counted_qty) - Number(item.book_qty);
-      const diffValue = diff * Number(item.avg_cost);
-      totalDiffValue += diffValue;
-      const si = item.stock_items;
-      itemsHTML += `<tr>
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${si?.code || "—"}</td>
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:right;">${si?.name || "—"}</td>
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${si?.stock_unit || "—"}</td>
-        ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${Number(item.book_qty).toFixed(2)}</td>`}
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${Number(item.counted_qty).toFixed(2)}</td>
-        ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;${diff !== 0 ? (diff > 0 ? 'color:green;' : 'color:red;') : ''}">${diff.toFixed(2)}</td>`}
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${Number(item.avg_cost).toFixed(2)}</td>
-        <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${(Number(item.counted_qty) * Number(item.avg_cost)).toFixed(2)}</td>
-        ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;${diffValue !== 0 ? (diffValue > 0 ? 'color:green;' : 'color:red;') : ''}">${diffValue.toFixed(2)}</td>`}
-      </tr>`;
-    });
-    const totalValue = (items || []).reduce((s: number, item: any) => s + Number(item.counted_qty) * Number(item.avg_cost), 0);
-    itemsHTML += `<tr style="font-weight:bold;background:#f5f5f5;">
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">الإجمالي</td>
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>
-      ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>`}
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>
-      ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>`}
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;"></td>
-      <td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${totalValue.toFixed(2)}</td>
-      ${isBranch ? "" : `<td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;${totalDiffValue !== 0 ? (totalDiffValue > 0 ? 'color:green;' : 'color:red;') : ''}">${totalDiffValue.toFixed(2)}</td>`}
-    </tr>`;
-
-    const printHTML = `<!DOCTYPE html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="UTF-8">
-  <title>جرد ${record.record_number || ""}</title>
-  <style>
-    @font-face { font-family:'CairoLocal'; src:url('${window.location.origin}/fonts/Cairo-Regular.ttf') format('truetype'); font-display:swap; }
-    @font-face { font-family:'AmiriLocal'; src:url('${window.location.origin}/fonts/Amiri-Regular.ttf') format('truetype'); font-display:swap; }
-    @font-face { font-family:'AmiriBold'; src:url('${window.location.origin}/fonts/Amiri-Bold.ttf') format('truetype'); font-display:swap; }
-    * { margin:0; padding:0; box-sizing:border-box; }
-    body { font-family:'CairoLocal','AmiriLocal',sans-serif; direction:rtl; padding:20px; color:#000; background:#fff; }
-    @media print { @page { size:auto; margin:10mm; } body { padding:0; } }
-    .header { text-align:center; margin-bottom:15px; border-bottom:2px solid #000; padding-bottom:10px; display:flex; align-items:center; justify-content:center; gap:10px; }
-    .logo { width:80px; height:80px; object-fit:contain; }
-    .header h1 { font-size:18px; font-weight:bold; font-family:'AmiriBold','CairoLocal',sans-serif; }
-    .header p { font-size:11px; }
-    .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:15px; border:1px solid #000; padding:10px; }
-    .info-item { font-size:11px; }
-    .info-item strong { font-family:'AmiriBold','CairoLocal',sans-serif; }
-    table { width:100%; border-collapse:collapse; margin-bottom:15px; }
-    th { border:1px solid #000; padding:5px 6px; font-size:10px; text-align:center; font-family:'AmiriBold','CairoLocal',sans-serif; background:#f0f0f0; }
-    .signatures { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; margin-top:30px; }
-    .sig-box { text-align:center; border-top:1px solid #000; padding-top:8px; font-size:11px; }
-    .footer { text-align:center; margin-top:20px; font-size:9px; border-top:1px solid #000; padding-top:8px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <img src="${logoSrc}" alt="Logo" class="logo" />
-    <div>
-      <h1>محضر جرد</h1>
-      <p>Cost Management System • ${dateStr}</p>
-    </div>
-  </div>
-  <div class="info-grid">
-    <div class="info-item"><strong>رقم الجرد:</strong> ${record.record_number || "—"}</div>
-    <div class="info-item"><strong>التاريخ:</strong> ${record.date || "—"}</div>
-    <div class="info-item"><strong>نوع الجرد:</strong> ${record.type || "—"}</div>
-    <div class="info-item"><strong>الموقع:</strong> ${locName}</div>
-    <div class="info-item"><strong>المنشئ:</strong> ${record.creator_name || "—"}</div>
-    <div class="info-item"><strong>الحالة:</strong> ${record.is_edited ? "معدّل" : record.status || "—"}</div>
-    ${record.notes ? `<div class="info-item" style="grid-column:span 2;"><strong>ملاحظات:</strong> ${record.notes}</div>` : ""}
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>م</th>
-        <th>الكود</th>
-        <th>اسم الصنف</th>
-        <th>الوحدة</th>
-        ${isBranch ? "" : "<th>الرصيد الدفتري</th>"}
-        <th>الكمية الفعلية</th>
-        ${isBranch ? "" : "<th>الفرق</th>"}
-        <th>متوسط التكلفة</th>
-        <th>القيمة</th>
-        ${isBranch ? "" : "<th>قيمة الفرق</th>"}
-      </tr>
-    </thead>
-    <tbody>${itemsHTML}</tbody>
-  </table>
-  <div class="signatures">
-    <div class="sig-box">لجنة الجرد</div>
-    <div class="sig-box">أمين المخزن</div>
-    <div class="sig-box">المدير المسؤول</div>
-  </div>
-  <div class="footer">Powered by Mohamed Abdel Aal</div>
-  <script>
-    (async function(){
-      try { if(document.fonts && document.fonts.ready) await document.fonts.ready; } catch(e){}
-      window.print();
-      window.onafterprint = function(){ window.close(); };
-    })();
-  </script>
-</body>
-</html>`;
-
-    const w = window.open("", "_blank");
-    if (w) { w.document.write(printHTML); w.document.close(); }
+    const popup = window.open("", "_blank");
+    try {
+      const items = await fetchAllRows<any>((from,to) => supabase.from("stocktake_items").select("*, stock_items(name, code, stock_unit)").eq("stocktake_id", record.id).order("id").range(from,to));
+      items.sort((a,b) => (a.stock_items?.code ?? "").localeCompare(b.stock_items?.code ?? "", undefined, {numeric:true}));
+      openPrintDocument(stocktakePrintDocument(record, items, getLocationName(record), printCompanyName, departments.find(d => d.id === record.department_id)?.name ?? "كل الأقسام"), popup);
+    } catch(error) { popup?.close(); toast({ title: "تعذر الطباعة", description: error instanceof Error ? error.message : "حاول مرة أخرى", variant: "destructive" }); }
   };
 
   return (

@@ -17,3 +17,7 @@
 - Hydrate company/location-scoped P&L local storage before persisting edits; keep storage keys paired with their loaded state so navigation cannot overwrite saved expenses.
 - Periodic warehouse COGS already includes waste; deduct only unallocated expenses after periodic gross profit, and reconcile inventory against transfer stock costs without applied overhead to avoid double counting.
 - Keep warehouse stocktake reporting read-only in `warehouseStocktakeReport.ts`, displayed inside the completed warehouse stocktake detail and scoped to that record ID; separate shortage/surplus counts and financial values without summing quantities or repeated stocktakes.
+
+- Value editable stocktakes using site WAC via `stocktakeValuation.ts`; retain finalized stored costs and show current valuation separately, so historical P&L is not rewritten.
+- Print purchase, stocktake and individual supply invoices through escaped `transactionPrint.ts` with paginated detail fetches; include discounts and financial-only totals so printed documents do not omit data.
+- Cancel branch receivables in `branch_receivable_cancellations`, never delete transfers or payments; exclude cancelled invoices from debt allocation and retain linked payments without reallocating them so inventory and receipts remain intact.

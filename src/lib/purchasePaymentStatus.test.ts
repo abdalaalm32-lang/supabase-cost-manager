@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { getPurchasePaymentSummary, sumLinkedPayments, buildSupplierStatement } from "./purchasePaymentStatus";
+import { getPurchasePaymentSummary, getSupplierDue, sumLinkedPayments, buildSupplierStatement } from "./purchasePaymentStatus";
 
 const invoice0012 = { total_amount: 6000, paid_amount: 0, payment_type: "آجل" };
 
 describe("purchase invoice payment status", () => {
+  it("exposes supplier due only for credit purchases", () => {
+    expect(getSupplierDue({total_amount: 6000, paid_amount: 2000, payment_type: "آجل"})).toBe(4000);
+    expect(getSupplierDue({total_amount: 6000, paid_amount: 2000, payment_type: "نقدي"})).toBeNull();
+  });
   it("a 2000 payment linked to a 6000 credit invoice leaves 4000 and is partially paid", () => {
     const s = getPurchasePaymentSummary(invoice0012, 2000);
     expect(s.paid).toBe(2000);

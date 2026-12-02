@@ -18,6 +18,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useAuth } from "@/hooks/useAuth";
 
 export function useBranchCosts(locationId: string | null | undefined) {
@@ -25,15 +26,13 @@ export function useBranchCosts(locationId: string | null | undefined) {
   const companyId = auth.profile?.company_id;
   const enabled = !!companyId && !!locationId;
 
-  const { data: branchCosts = [], isLoading } = useQuery({
+  const { data: branchCosts = [], isLoading, error } = useQuery({
     queryKey: ["branch-costs", companyId, locationId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("stock_item_branch_costs")
-        .select("stock_item_id, avg_cost")
-        .eq("branch_id", locationId!);
-      if (error) throw error;
-      return data as { stock_item_id: string; avg_cost: number }[];
+      if (!locationId || !companyId) return [];
+      return fetchAllRows<{ stock_item_id: string; avg_cost: number }>((from, to) => supabase
+        .from("stock_item_branch_costs").select("stock_item_id, avg_cost")
+        .eq("company_id", companyId).eq("branch_id", locationId).order("id").range(from, to));
     },
     enabled,
     staleTime: 30000,
@@ -59,11 +58,11 @@ export function useBranchCosts(locationId: string | null | undefined) {
     stockItemId: string | null | undefined,
     fallbackGlobalCost: number | string | null | undefined,
   ): number => {
-    const fallback = Number(fallbackGlobalCost) || 0;
+    const fallback = Number(fallbackGlobalCost ?? 0);
     if (!stockItemId || !locationId) return fallback;
     const branchCost = costMap.get(stockItemId);
     return branchCost != null ? branchCost : fallback;
   };
 
-  return { costMap, getCost, isLocationFiltered: !!locationId, isLoading };
+  return { costMap, getCost, isLocationFiltered: !!locationId, isLoading, isReady: !enabled || (!isLoading && !error) };
 }

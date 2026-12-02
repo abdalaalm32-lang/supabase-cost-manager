@@ -1,3 +1,4 @@
+import { getSupplierDue } from "@/lib/purchasePaymentStatus";
 import { DecimalInput } from "@/components/ui/decimal-input";
 import { getPurchasePaymentSummary } from "@/lib/purchasePaymentStatus";
 import React, { useState, useMemo, useEffect } from "react";
@@ -724,13 +725,10 @@ export const EditPurchaseInvoicePage: React.FC = () => {
              </div>
            ))}
          </div>
-         <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-           <span className="text-sm font-semibold text-emerald-600">إجمالي المستحق للمورد</span>
-           <span className="font-mono text-xl font-black text-emerald-600">{totals.netInvoiceTotal.toFixed(2)} ج.م</span>
-         </div>
-         <p className="text-[11px] text-muted-foreground">
-           لا توجد ضرائب أو مصاريف إضافية في النظام حاليًا، لذلك صافي الفاتورة هو المستحق للمورد.
-         </p>
+        {paymentType === "آجل" && <div className="flex items-center justify-between p-3 rounded-lg bg-muted border border-border">
+          <span className="text-sm font-semibold">إجمالي المستحق للمورد</span>
+          <span className="font-mono text-xl font-bold">{(getSupplierDue({total_amount: totals.netInvoiceTotal, paid_amount: paidAmount, payment_type: paymentType}, linkedPaidTotal) ?? 0).toFixed(2)} ج.م</span>
+        </div>}
        </div>
 
        {!isViewOnly && (

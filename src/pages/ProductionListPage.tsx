@@ -28,6 +28,8 @@ import { format, startOfDay, endOfDay } from "date-fns";
 import { cn } from "@/lib/utils";
 import { ExportButtons } from "@/components/ExportButtons";
 import { useToast } from "@/hooks/use-toast";
+import { useLocationStock } from "@/hooks/useLocationStock";
+import { prepareProductionCostUpdates, saveProductionAtomically } from "@/lib/productionCostUpdates";
 
 type StatusFilter = "all" | "مكتمل" | "مؤرشف" | "edited";
 
@@ -111,21 +113,32 @@ export const ProductionListPage: React.FC = () => {
     return items;
   }, [records, statusFilter, branchFilter, dateRange, search]);
 
+  const statusRecord = records.find(record => record.id === confirmAction?.id);
+  const statusLocationId = statusRecord?.branch_id ?? statusRecord?.warehouse_id ?? null;
+  const { getLocationStock: getStatusStock, isReady: statusStockReady } = useLocationStock(statusLocationId, statusRecord?.branch_id ? "branch" : "warehouse");
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
+
   const handleStatusChange = async () => {
-    if (!confirmAction) return;
-    const { id, newStatus } = confirmAction;
-    const { error } = await supabase
-      .from("production_records")
-      .update({ status: newStatus })
-      .eq("id", id);
-    if (error) {
-      toast({ title: "خطأ", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: `تم تغيير الحالة إلى ${newStatus}` });
-      queryClient.invalidateQueries({ queryKey: ["production-records"] });
+    if (!confirmAction || !statusRecord || !companyId || isChangingStatus) return;
+    if (!statusStockReady) {
+      toast({ title: "انتظر اكتمال تحميل رصيد الموقع", variant: "destructive" });
+      return;
     }
-    setShowConfirm(false);
-    setConfirmAction(null);
+    setIsChangingStatus(true);
+    try {
+      const next = { ...statusRecord, status: confirmAction.newStatus };
+      const costUpdates = await prepareProductionCostUpdates({ companyId, previous: statusRecord, next,
+        getStock: productId => getStatusStock(productId) });
+      await saveProductionAtomically({ recordId: statusRecord.id, record: { status: next.status }, ingredients: null, costUpdates });
+      await queryClient.invalidateQueries();
+      toast({ title: `تم تغيير الحالة إلى ${next.status} وتحديث تكلفة المخزون` });
+      setShowConfirm(false);
+      setConfirmAction(null);
+    } catch (error: any) {
+      toast({ title: "خطأ", description: error.message, variant: "destructive" });
+    } finally {
+      setIsChangingStatus(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -485,7 +498,7 @@ export const ProductionListPage: React.FC = () => {
           </p>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setShowConfirm(false)}>إلغاء</Button>
-            <Button size="sm" onClick={handleStatusChange}>تأكيد</Button>
+            <Button size="sm" onClick={handleStatusChange} disabled={isChangingStatus || !statusStockReady}>تأكيد</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

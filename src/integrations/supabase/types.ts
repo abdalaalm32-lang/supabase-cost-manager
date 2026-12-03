@@ -4374,6 +4374,17 @@ export type Database = {
         Args: { _company_id: string; _user_id: string }
         Returns: boolean
       }
+      save_production_with_costs: {
+        Args: {
+          p_changes?: Json
+          p_cost_updates: Json
+          p_editor_name?: string
+          p_ingredients: Json
+          p_record: Json
+          p_record_id: string
+        }
+        Returns: string
+      }
       verify_own_pos_password: { Args: { _password: string }; Returns: boolean }
       verify_shift_definition_password: {
         Args: { _definition_id: string; _password: string }

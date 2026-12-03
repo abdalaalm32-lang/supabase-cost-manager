@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { applyBranchCostIn } from "@/lib/branchCostUtils";
+import { prepareProductionCostUpdates, saveProductionAtomically } from "@/lib/productionCostUpdates";
 import { useBranchCosts } from "@/hooks/useBranchCosts";
 
 interface LocalIngredient {
@@ -43,7 +43,6 @@ export const ProductionDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
-  const isEditMode = searchParams.get("edit") === "true";
   const isNew = !id || id === "add";
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -58,6 +57,7 @@ export const ProductionDetailPage: React.FC = () => {
   const [selectedUnit, setSelectedUnit] = useState("كجم");
   const [ingredients, setIngredients] = useState<LocalIngredient[]>([]);
   const [status, setStatus] = useState("مسودة");
+  const [isSaving, setIsSaving] = useState(false);
   const { getCost: getSiteCost, isReady: siteCostsReady } = useBranchCosts(locationId || null);
   const [recordNumber, setRecordNumber] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
@@ -73,8 +73,8 @@ export const ProductionDetailPage: React.FC = () => {
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
 
   // Original data for edit tracking
-  const [originalIngredients, setOriginalIngredients] = useState<LocalIngredient[]>([]);
   const [originalQty, setOriginalQty] = useState<number>(0);
+  const hydratedRecordId = useRef<string | null>(null);
 
   // Queries
   const { data: branches = [] } = useQuery({
@@ -139,14 +139,17 @@ export const ProductionDetailPage: React.FC = () => {
   );
 
 
+  // Current, location-wide ledger for WAC; ingredient availability above remains dated.
+  const { getLocationStock: getCurrentSiteStock, isReady: currentStockReady } = useLocationStock(locationId || null, locationType);
+
   // Load existing record
-  const { data: existingRecord } = useQuery({
+  const { data: existingRecord, isFetching: isRecordFetching } = useQuery({
     queryKey: ["production-record", id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("production_records")
         .select("*, production_ingredients(*)")
-        .eq("id", id!)
+        .eq("id", id ?? "")
         .single();
       if (error) throw error;
       return data;
@@ -154,8 +157,12 @@ export const ProductionDetailPage: React.FC = () => {
     enabled: !!id && !isNew,
   });
 
+  const previousLocationId = existingRecord?.branch_id ?? existingRecord?.warehouse_id ?? null;
+  const { getLocationStock: getPreviousSiteStock, isReady: previousStockReady } = useLocationStock(previousLocationId, existingRecord?.branch_id ? "branch" : "warehouse");
+
   useEffect(() => {
-    if (existingRecord) {
+    if (existingRecord && !isRecordFetching && allStockItems.length > 0 && hydratedRecordId.current !== existingRecord.id) {
+      hydratedRecordId.current = existingRecord.id;
       setRecordNumber(existingRecord.record_number || "");
       setDate(existingRecord.date);
       setStatus(existingRecord.status);
@@ -189,9 +196,8 @@ export const ProductionDetailPage: React.FC = () => {
         };
       });
       setIngredients(ings);
-      setOriginalIngredients(JSON.parse(JSON.stringify(ings)));
     }
-  }, [existingRecord, allStockItems]);
+  }, [existingRecord, isRecordFetching, allStockItems]);
 
   // Filtered stock items for product selection
   const filteredCategories = useMemo(() => {
@@ -320,7 +326,7 @@ export const ProductionDetailPage: React.FC = () => {
   const producedQtyNum = Number(producedQty) || 0;
   const unitCost = producedQtyNum > 0 ? totalComponentsCost / producedQtyNum : 0;
 
-  const isLocked = !isNew && status !== "مؤرشف" && !isEditMode;
+  const isLocked = searchParams.get("view") === "true" || (!isNew && status !== "مؤرشف");
 
   // Save
   const handleSaveAsArchived = async () => {
@@ -360,182 +366,58 @@ export const ProductionDetailPage: React.FC = () => {
       }
     }
 
+    if (isLocked || isSaving) return;
+    if (!locationId || !siteCostsReady || !currentStockReady || (previousLocationId && !previousStockReady)) {
+      toast({ title: "انتظر اكتمال تحميل رصيد وتكلفة الموقع", variant: "destructive" });
+      return;
+    }
     const selectedProduct = allStockItems.find((s: any) => s.id === selectedProductId);
     const locationName = locationType === "branch"
       ? branches.find((b: any) => b.id === locationId)?.name
       : warehouses.find((w: any) => w.id === locationId)?.name;
-
+    setIsSaving(true);
     try {
+      let number = recordNumber;
       if (isNew) {
-        // Generate record number
-        const { data: numData } = await supabase.rpc("generate_production_record_number", { p_company_id: companyId });
-
-        const insertData: any = {
-          company_id: companyId,
-          record_number: numData,
-          date,
-          product_id: selectedProductId,
-          product_name: selectedProduct?.name || "",
-           produced_qty: producedQtyNum,
-          unit: selectedUnit,
-          total_production_cost: totalComponentsCost,
-          unit_cost: unitCost,
-          status: saveStatus,
-          branch_name: locationName || null,
-          creator_name: auth.profile?.full_name || "",
-          notes: productionNotes || null,
-        };
-
-        if (locationType === "branch") {
-          insertData.branch_id = locationId || null;
-        } else {
-          insertData.warehouse_id = locationId || null;
-        }
-        insertData.department_id = selectedDept !== "all" ? selectedDept : null;
-
-        const { data: newRecord, error } = await supabase
-          .from("production_records")
-          .insert(insertData)
-          .select()
-          .single();
+        const { data, error } = await supabase.rpc("generate_production_record_number", { p_company_id: companyId });
         if (error) throw error;
-
-        if (ingredients.length > 0) {
-          const rows = ingredients.map(ing => ({
-            production_record_id: newRecord.id,
-            stock_item_id: ing.stock_item_id,
-            name: ing.name,
-            unit: ing.unit,
-            required_qty: ing.required_qty,
-            unit_cost: ing.unit_cost,
-            total_cost: ing.required_qty * ing.unit_cost,
-          }));
-          const { error: ingError } = await supabase.from("production_ingredients").insert(rows);
-          if (ingError) throw ingError;
-        }
-
-        // Only update stock when status is "مكتمل"
-        if (saveStatus === "مكتمل") {
-          // Deduct raw material quantities from current_stock
-          for (const ing of ingredients) {
-            if (ing.stock_item_id && ing.required_qty > 0) {
-              const { data: si } = await supabase
-                .from("stock_items")
-                .select("current_stock")
-                .eq("id", ing.stock_item_id)
-                .single();
-              if (si) {
-                const newStock = Math.max(0, Number(si.current_stock) - ing.required_qty);
-                await supabase.from("stock_items").update({ current_stock: newStock }).eq("id", ing.stock_item_id);
-              }
-            }
-          }
-
-          // Keep the global fallback consistent with the actual ledger too.
-          if (selectedProductId) {
-            const [{ data: prodItem }, { data: actualGlobalStock }] = await Promise.all([
-              supabase.from("stock_items").select("avg_cost").eq("id", selectedProductId).single(),
-              supabase.rpc("get_actual_global_stock", { p_stock_item_id: selectedProductId }),
-            ]);
-            if (prodItem) {
-              const totalStock = Math.max(Number(actualGlobalStock ?? 0), 0);
-              const oldStock = Math.max(totalStock - producedQtyNum, 0);
-              const oldAvg = Number(prodItem.avg_cost) || 0;
-              const newAvg = totalStock > 0
-                ? ((oldStock * oldAvg) + (producedQtyNum * unitCost)) / totalStock
-                : unitCost;
-              await supabase.from("stock_items").update({
-                current_stock: totalStock,
-                avg_cost: newAvg,
-              }).eq("id", selectedProductId);
-            }
-          }
-
-          // Location cost uses the same actual pre-production balance for
-          // branches and warehouses; zero-stock output adopts its recipe cost.
-          if (locationId && selectedProductId && producedQtyNum > 0) {
-            try {
-              await applyBranchCostIn({
-                companyId: companyId!,
-                stockItemId: selectedProductId,
-                branchId: locationId,
-                incomingQty: producedQtyNum,
-                incomingUnitCost: unitCost,
-                branchStockBefore: Math.max(getLocationStock(selectedProductId), 0),
-              });
-            } catch (e) {
-              console.error("Failed to update per-branch cost (production)", e);
-            }
-          }
-        }
-
-        toast({ title: "تم حفظ عملية الإنتاج بنجاح" });
-      } else {
-        // Edit existing - track changes
-        const changes: any[] = [];
-        if (producedQtyNum !== originalQty) {
-          changes.push({ field: "كمية الإنتاج", old_value: originalQty, new_value: producedQtyNum });
-        }
-        changes.push({ field: "إجمالي التكلفة", old_value: Number(existingRecord?.total_production_cost).toFixed(2), new_value: totalComponentsCost.toFixed(2) });
-
-        // Update record
-        const updateData: any = {
-          date,
-          product_id: selectedProductId,
-          product_name: selectedProduct?.name || "",
-          produced_qty: producedQtyNum,
-          unit: selectedUnit,
-          total_production_cost: totalComponentsCost,
-          unit_cost: unitCost,
-          is_edited: true,
-          notes: productionNotes || null,
-          branch_name: locationName || null,
-          branch_id: locationType === "branch" ? (locationId || null) : null,
-          warehouse_id: locationType === "warehouse" ? (locationId || null) : null,
-          department_id: selectedDept !== "all" ? selectedDept : null,
-        };
-
-        const { error } = await supabase.from("production_records").update(updateData).eq("id", id!);
-        if (error) throw error;
-
-        // Replace ingredients
-        await supabase.from("production_ingredients").delete().eq("production_record_id", id!);
-        if (ingredients.length > 0) {
-          const rows = ingredients.map(ing => ({
-            production_record_id: id!,
-            stock_item_id: ing.stock_item_id,
-            name: ing.name,
-            unit: ing.unit,
-            required_qty: ing.required_qty,
-            unit_cost: ing.unit_cost,
-            total_cost: ing.required_qty * ing.unit_cost,
-          }));
-          await supabase.from("production_ingredients").insert(rows);
-        }
-
-        // Log edit history
-        if (changes.length > 0) {
-          await supabase.from("production_edit_history").insert({
-            production_record_id: id!,
-            editor_name: auth.profile?.full_name || "",
-            changes,
-          });
-        }
-
-        // Note: Stock updates are not applied for archived edits
-        // Stock is only affected when saving as "مكتمل"
-
-        toast({ title: "تم تحديث عملية الإنتاج" });
+        number = data;
       }
-
-      queryClient.invalidateQueries({ queryKey: ["production-records"] });
-      queryClient.invalidateQueries({ queryKey: ["stock-items-all"] });
-      queryClient.invalidateQueries({ queryKey: ["branch-costs"] });
-      queryClient.invalidateQueries({ queryKey: ["loc-stock-production-records"] });
-      queryClient.invalidateQueries({ queryKey: ["loc-stock-production-ingredients"] });
+      const record = {
+        company_id: companyId, record_number: number, date,
+        product_id: selectedProductId, product_name: selectedProduct?.name ?? "",
+        produced_qty: producedQtyNum, unit: selectedUnit,
+        total_production_cost: totalComponentsCost, unit_cost: unitCost, status: saveStatus,
+        branch_name: locationName ?? null,
+        branch_id: locationType === "branch" ? locationId : null,
+        warehouse_id: locationType === "warehouse" ? locationId : null,
+        department_id: selectedDept !== "all" ? selectedDept : null,
+        creator_name: auth.profile?.full_name ?? "", notes: productionNotes || null,
+        ...(!isNew ? { is_edited: true } : {}),
+      };
+      const costUpdates = await prepareProductionCostUpdates({
+        companyId, previous: isNew ? null : existingRecord ?? null, next: record,
+        getStock: (productId, siteId) => siteId === locationId
+          ? getCurrentSiteStock(productId) : getPreviousSiteStock(productId),
+      });
+      const changes: Array<Record<string, unknown>> = [];
+      if (!isNew) {
+        if (producedQtyNum !== originalQty) changes.push({ field: "كمية الإنتاج", old_value: originalQty, new_value: producedQtyNum });
+        changes.push({ field: "إجمالي التكلفة", old_value: Number(existingRecord?.total_production_cost ?? 0).toFixed(2), new_value: totalComponentsCost.toFixed(2) });
+      }
+      await saveProductionAtomically({
+        recordId: isNew ? null : id ?? null, record,
+        ingredients: ingredients.map(ing => ({ stock_item_id: ing.stock_item_id, name: ing.name, unit: ing.unit,
+          required_qty: ing.required_qty, unit_cost: ing.unit_cost, total_cost: ing.required_qty * ing.unit_cost })),
+        costUpdates, changes, editorName: auth.profile?.full_name ?? "",
+      });
+      toast({ title: isNew ? "تم حفظ عملية الإنتاج بنجاح" : "تم تحديث عملية الإنتاج وتكلفة المخزون" });
+      await queryClient.invalidateQueries();
       navigate("/production");
     } catch (err: any) {
       toast({ title: "خطأ", description: err.message, variant: "destructive" });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -560,11 +442,11 @@ export const ProductionDetailPage: React.FC = () => {
           </Button>
           {(!isLocked) && (
             <>
-              <Button size="sm" onClick={handleSave}>
+              <Button size="sm" onClick={handleSave} disabled={isSaving || !siteCostsReady || !currentStockReady}>
                 <Save size={14} /> حفظ
               </Button>
               {isNew && (
-                <Button variant="outline" size="sm" onClick={handleSaveAsArchived}>
+                <Button variant="outline" size="sm" onClick={handleSaveAsArchived} disabled={isSaving || !siteCostsReady || !currentStockReady}>
                   <Save size={14} /> حفظ كمؤرشف
                 </Button>
               )}

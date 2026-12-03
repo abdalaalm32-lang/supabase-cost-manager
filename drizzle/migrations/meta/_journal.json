@@ -43,6 +43,27 @@
       "when": 1796182007777,
       "tag": "0005_optimize_receivable_cancellation_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796332009544,
+      "tag": "0006_atomic_production_cost_save",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796332068687,
+      "tag": "0007_production_cost_precision_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796332340240,
+      "tag": "0008_keep_production_ingredient_stock_cache",
+      "breakpoints": true
     }
   ]
 }

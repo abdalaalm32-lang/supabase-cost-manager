@@ -15,6 +15,7 @@ import { transferGrandTotal, roundUpWhole } from "@/lib/transferTotals";
 import {
   Plus, Search, Eye, Pencil, ToggleLeft, ToggleRight, ArrowLeftRight, Trash2, Printer,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ExportButtons } from "@/components/ExportButtons";
 import { useToast } from "@/hooks/use-toast";
 
@@ -35,6 +36,8 @@ export const TransferListPage: React.FC = () => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [printOptionsOpen, setPrintOptionsOpen] = useState(false);
   const [printRecord, setPrintRecord] = useState<any>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [combinedMode, setCombinedMode] = useState(false);
 
   const { data: records = [], isLoading } = useQuery({
     queryKey: ["transfers", companyId],
@@ -111,20 +114,43 @@ export const TransferListPage: React.FC = () => {
 
   const handlePrintTransfer = async (record: any, includeBalance: boolean = true) => {
     setPrintOptionsOpen(false);
-    // Fetch transfer items
     const { data: items } = await supabase
       .from("transfer_items")
       .select("*")
       .eq("transfer_id", record.id)
       .order("name");
+    openPrintWindow([{ record, items: items || [] }], includeBalance, `إذن تحويل ${record.record_number || ""}`);
+  };
 
+  const handlePrintCombined = async (includeBalance: boolean) => {
+    setPrintOptionsOpen(false);
+    setCombinedMode(false);
+    const chosen = records.filter((r: any) => selectedIds.includes(r.id))
+      .sort((a: any, b: any) => String(a.record_number || "").localeCompare(String(b.record_number || "")));
+    if (chosen.length === 0) return;
+    const { data: items, error } = await supabase
+      .from("transfer_items")
+      .select("*")
+      .in("transfer_id", chosen.map((r: any) => r.id))
+      .order("name")
+      .range(0, 9999);
+    if (error) { toast({ title: "خطأ", description: error.message, variant: "destructive" }); return; }
+    openPrintWindow(
+      chosen.map((record: any) => ({ record, items: (items || []).filter((i: any) => i.transfer_id === record.id) })),
+      includeBalance,
+      `فواتير مجمعة (${chosen.length})`,
+    );
+  };
+
+  const openPrintWindow = (groups: { record: any; items: any[] }[], includeBalance: boolean, title: string) => {
     const dateStr = new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
     const logoSrc = `${window.location.origin}/logo.png`;
 
+    const buildSection = (record: any, items: any[]) => {
     let itemsHTML = "";
     let totalQty = 0;
     let totalCostSum = 0;
-    (items || []).forEach((item: any, idx: number) => {
+    items.forEach((item: any, idx: number) => {
       const tc = Number(item.quantity || 0) * Number(item.avg_cost || 0);
       totalQty += Number(item.quantity || 0);
       totalCostSum += tc;
@@ -159,11 +185,54 @@ export const TransferListPage: React.FC = () => {
       itemsHTML += row("الإجمالي الكلي", String(roundUpWhole(totalCostSum + transportFee + loadingFee)), true);
     }
 
+      const grand = roundUpWhole(totalCostSum + transportFee + loadingFee);
+      if (!(transportFee > 0 || loadingFee > 0) && groups.length > 1) {
+        itemsHTML += `<tr style="font-weight:bold;background:#e8e8e8;"><td colspan="${includeBalance ? 7 : 6}" style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">الإجمالي الكلي</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${grand}</td></tr>`;
+      }
+      return { grand, html: `
+  <div class="info-grid">
+    <div class="info-item"><strong>رقم الإذن:</strong> ${record.record_number || "—"}</div>
+    <div class="info-item"><strong>التاريخ:</strong> ${record.date || "—"}</div>
+    <div class="info-item"><strong>من (المصدر):</strong> ${record.source_name || "—"}</div>
+    <div class="info-item"><strong>إلى (الوجهة):</strong> ${record.destination_name || "—"}</div>
+    <div class="info-item"><strong>المنشئ:</strong> ${record.creator_name || "—"}</div>
+    <div class="info-item"><strong>الحالة:</strong> ${record.is_edited ? "معدّل" : record.status || "—"}</div>
+    ${record.notes ? `<div class="info-item" style="grid-column:span 2;"><strong>ملاحظات:</strong> ${record.notes}</div>` : ""}
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>م</th>
+        <th>الكود</th>
+        <th>اسم الصنف</th>
+        <th>الوحدة</th>
+        ${includeBalance ? "<th>الرصيد الحالي</th>" : ""}
+        <th>الكمية المحولة</th>
+        <th>متوسط التكلفة</th>
+        <th>إجمالي التكلفة</th>
+      </tr>
+    </thead>
+    <tbody>${itemsHTML}</tbody>
+  </table>` };
+    };
+
+    const sections = groups.map(g => buildSection(g.record, g.items));
+    const combinedTotal = sections.reduce((s, x) => s + x.grand, 0);
+    const summaryHTML = groups.length > 1 ? `
+  <h2 style="font-size:14px;margin:10px 0;font-family:'AmiriBold','CairoLocal',sans-serif;">ملخص الفواتير المجمعة</h2>
+  <table>
+    <thead><tr><th>م</th><th>رقم الإذن</th><th>التاريخ</th><th>من</th><th>إلى</th><th>الإجمالي</th></tr></thead>
+    <tbody>
+      ${groups.map((g, i) => `<tr><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${i + 1}</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${g.record.record_number || "—"}</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${g.record.date || "—"}</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${g.record.source_name || "—"}</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${g.record.destination_name || "—"}</td><td style="border:1px solid #000;padding:4px 6px;font-size:10px;text-align:center;">${sections[i].grand.toLocaleString("en-US")}</td></tr>`).join("")}
+      <tr style="font-weight:bold;background:#e8e8e8;"><td colspan="5" style="border:1px solid #000;padding:4px 6px;font-size:11px;text-align:center;">إجمالي الفواتير المجمعة</td><td style="border:1px solid #000;padding:4px 6px;font-size:11px;text-align:center;">${combinedTotal.toLocaleString("en-US")}</td></tr>
+    </tbody>
+  </table>` : "";
+
     const printHTML = `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="UTF-8">
-  <title>إذن تحويل ${record.record_number || ""}</title>
+  <title>${title}</title>
   <style>
     @font-face { font-family:'CairoLocal'; src:url('${window.location.origin}/fonts/Cairo-Regular.ttf') format('truetype'); font-display:swap; }
     @font-face { font-family:'AmiriLocal'; src:url('${window.location.origin}/fonts/Amiri-Regular.ttf') format('truetype'); font-display:swap; }
@@ -189,34 +258,12 @@ export const TransferListPage: React.FC = () => {
   <div class="header">
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
-      <h1>إذن صرف وتحويل</h1>
+      <h1>${groups.length > 1 ? "فواتير صرف وتحويل مجمعة" : "إذن صرف وتحويل"}</h1>
       <p>Cost Management System • ${dateStr}</p>
     </div>
   </div>
-  <div class="info-grid">
-    <div class="info-item"><strong>رقم الإذن:</strong> ${record.record_number || "—"}</div>
-    <div class="info-item"><strong>التاريخ:</strong> ${record.date || "—"}</div>
-    <div class="info-item"><strong>من (المصدر):</strong> ${record.source_name || "—"}</div>
-    <div class="info-item"><strong>إلى (الوجهة):</strong> ${record.destination_name || "—"}</div>
-    <div class="info-item"><strong>المنشئ:</strong> ${record.creator_name || "—"}</div>
-    <div class="info-item"><strong>الحالة:</strong> ${record.is_edited ? "معدّل" : record.status || "—"}</div>
-    ${record.notes ? `<div class="info-item" style="grid-column:span 2;"><strong>ملاحظات:</strong> ${record.notes}</div>` : ""}
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>م</th>
-        <th>الكود</th>
-        <th>اسم الصنف</th>
-        <th>الوحدة</th>
-        ${includeBalance ? "<th>الرصيد الحالي</th>" : ""}
-        <th>الكمية المحولة</th>
-        <th>متوسط التكلفة</th>
-        <th>إجمالي التكلفة</th>
-      </tr>
-    </thead>
-    <tbody>${itemsHTML}</tbody>
-  </table>
+  ${sections.map(x => x.html).join('<hr style="border:none;border-top:2px dashed #000;margin:18px 0;" />')}
+  ${summaryHTML}
   <div class="signatures">
     <div class="sig-box">المُسلّم</div>
     <div class="sig-box">المُستلم</div>
@@ -289,6 +336,14 @@ export const TransferListPage: React.FC = () => {
             </Button>
           ))}
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={selectedIds.length < 2}
+          onClick={() => { setCombinedMode(true); setPrintOptionsOpen(true); }}
+        >
+          <Printer size={14} /> طباعة فواتير مجمعة{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+        </Button>
         <ExportButtons
           data={filtered.map((r: any) => ({ record: r.record_number || "—", date: r.date, from: r.source_name || "—", to: r.destination_name || "—", creator: r.creator_name || "—", status: r.is_edited ? "معدل" : r.status, cost: roundUpWhole(transferGrandTotal(r)).toFixed(0) }))}
           columns={[{ key: "record", label: "رقم الإذن" }, { key: "date", label: "التاريخ" }, { key: "from", label: "من" }, { key: "to", label: "إلى" }, { key: "creator", label: "المنشئ" }, { key: "status", label: "الحالة" }, { key: "cost", label: "إجمالي التكلفة" }]}
@@ -301,6 +356,13 @@ export const TransferListPage: React.FC = () => {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-8">
+                <Checkbox
+                  aria-label="تحديد كل الأذونات"
+                  checked={filtered.length > 0 && filtered.every((r: any) => selectedIds.includes(r.id))}
+                  onCheckedChange={(v) => setSelectedIds(v ? filtered.map((r: any) => r.id) : [])}
+                />
+              </TableHead>
               <TableHead className="text-right">رقم الإذن</TableHead>
               <TableHead className="text-right">التاريخ</TableHead>
               <TableHead className="text-right">من</TableHead>
@@ -313,12 +375,19 @@ export const TransferListPage: React.FC = () => {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">لا توجد أذونات تحويل</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">لا توجد أذونات تحويل</TableCell></TableRow>
             ) : (
               filtered.map((r: any) => (
                 <TableRow key={r.id}>
+                  <TableCell>
+                    <Checkbox
+                      aria-label={`تحديد ${r.record_number || ""}`}
+                      checked={selectedIds.includes(r.id)}
+                      onCheckedChange={(v) => setSelectedIds(prev => v ? [...prev, r.id] : prev.filter(id => id !== r.id))}
+                    />
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{r.record_number || "—"}</TableCell>
                   <TableCell>{r.date}</TableCell>
                   <TableCell>{r.source_name || "—"}</TableCell>
@@ -351,7 +420,7 @@ export const TransferListPage: React.FC = () => {
                           <ToggleRight size={14} />
                         </Button>
                       ) : null}
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setPrintRecord(r); setPrintOptionsOpen(true); }}>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setCombinedMode(false); setPrintRecord(r); setPrintOptionsOpen(true); }}>
                         <Printer size={14} />
                       </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => { setDeleteId(r.id); setShowDeleteConfirm(true); }}>
@@ -403,8 +472,8 @@ export const TransferListPage: React.FC = () => {
             هل تريد إظهار خانة "الرصيد الحالي" في ورقة الطباعة؟
           </p>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => printRecord && handlePrintTransfer(printRecord, false)}>بدون الرصيد</Button>
-            <Button size="sm" onClick={() => printRecord && handlePrintTransfer(printRecord, true)}>مع الرصيد الحالي</Button>
+            <Button variant="outline" size="sm" onClick={() => combinedMode ? handlePrintCombined(false) : printRecord && handlePrintTransfer(printRecord, false)}>بدون الرصيد</Button>
+            <Button size="sm" onClick={() => combinedMode ? handlePrintCombined(true) : printRecord && handlePrintTransfer(printRecord, true)}>مع الرصيد الحالي</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

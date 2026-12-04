@@ -1,7 +1,7 @@
 {
-    "name": "3M GSC",
-    "short_name": "3M GSC",
-    "description": "3M GSC - Supabase Cost Manager",
+    "name": "FOODEXA",
+    "short_name": "FOODEXA",
+    "description": "FOODEXA - ERP Platform for Food & Drinks",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#ffffff",

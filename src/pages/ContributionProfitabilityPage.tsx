@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "sonner";
-import logo from "@/assets/logo-3m.png";
+import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 
 const title = "تحليل المساهمة والربحية";
 const money = (value: number | null) => value == null ? "غير متاح" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -111,9 +111,9 @@ export function ContributionProfitabilityPage() {
     doc.documentElement.dir = "rtl";
     doc.documentElement.lang = "ar";
     const style = doc.createElement("style");
-    style.textContent = "@page{size:A3 landscape;margin:10mm}body{font-family:Arial;font-size:11px}table{border-collapse:collapse;width:100%;margin-top:15px}td,th{border:1px solid;padding:5px;text-align:center}h1{font-size:22px}img{width:65px}footer{text-align:center;margin-top:20px}section{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}tr{break-inside:avoid}";
+    style.textContent = "@page{size:A3 landscape;margin:10mm}body{font-family:Arial;font-size:11px}table{border-collapse:collapse;width:100%;margin-top:15px}td,th{border:1px solid;padding:5px;text-align:center}h1{font-size:22px}img{width:150px;height:60px;object-fit:contain}footer{text-align:center;margin-top:20px}section{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}tr{break-inside:avoid}";
     doc.head.append(style);
-    const image = doc.createElement("img"); image.src = new URL(logo, window.location.origin).href; image.alt = "شعار النظام"; doc.body.append(image);
+    const image = doc.createElement("img"); image.src = new URL(FOODEXA_LIGHT_HORIZONTAL_LOGO, window.location.origin).href; image.alt = "FOODEXA"; doc.body.append(image);
     const heading = doc.createElement("h1"); heading.textContent = title; doc.body.append(heading);
     const section = doc.createElement("section");
     for (const filter of reportFilters) { const entry = doc.createElement("div"); entry.textContent = `${filter.label}: ${filter.value}`; section.append(entry); }

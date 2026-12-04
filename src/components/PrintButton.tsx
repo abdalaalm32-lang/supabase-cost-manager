@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Printer, Loader2 } from "lucide-react";
 import type { ExportColumn } from "@/lib/exportUtils";
+import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 
 interface PrintButtonProps {
   data: Record<string, any>[];
@@ -23,7 +24,7 @@ export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, 
 
     try {
       const dateStr = new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
-      const logoSrc = `${window.location.origin}/logo.png`;
+      const logoSrc = `${window.location.origin}${FOODEXA_LIGHT_HORIZONTAL_LOGO}`;
 
       // Build header rows
       let theadHTML = "";
@@ -96,8 +97,8 @@ export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, 
       gap: 10px;
     }
     .logo {
-      width: 80px;
-      height: 80px;
+      width: 150px;
+      height: 60px;
       object-fit: contain;
       flex-shrink: 0;
     }
@@ -120,7 +121,7 @@ export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, 
     <div>
       ${companyName ? `<p style="font-size:13px;font-weight:bold;margin-bottom:2px;">${companyName}</p>` : ""}
       <h1>${title}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   ${

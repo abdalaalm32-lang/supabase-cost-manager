@@ -127,7 +127,7 @@ export const buildOfferPrintHTML = (d: OfferPrintData): string => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>تسعير عرض / صنف جديد</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
 

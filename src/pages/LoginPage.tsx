@@ -7,7 +7,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { toast } from "sonner";
-import logo3m from "@/assets/logo-3m.png";
+import { FOODEXA_FULL_LOGO } from "@/lib/brand";
 
 type ResetStep = "email" | "otp" | "newPassword";
 
@@ -15,8 +15,8 @@ type ResetStep = "email" | "otp" | "newPassword";
 const SLIDES = [
   {
     icon: Sparkles,
-    title: "3M CMS",
-    subtitle: "Cost Management System",
+    title: "FOODEXA",
+    subtitle: "ERP Platform for Food & Drinks",
     heading: "نظام متكامل لإدارة التكاليف ورقابة المستهلكات",
     body: "منصة ذكية تساعدك على التحكم الكامل في التكاليف ورقابة المستهلكات وتحليل الانحرافات بدقة عالية، مع تقارير تفاعلية ولوحات متابعة لحظية تدعم اتخاذ القرار وتحقق أعلى مستويات الربحية والكفاءة.",
     bullets: ["رقابة لحظية على التكاليف", "تحليل الانحرافات بدقة", "تقارير ومؤشرات تفصيلية", "دعم اتخاذ القرار بذكاء"],
@@ -205,12 +205,12 @@ export const LoginPage: React.FC = () => {
         <div className="relative w-full max-w-[440px]">
           {/* Logo */}
           <div className="text-center mb-6">
-            <img src={logo3m} alt="3M CMS Logo" className="w-24 h-24 mx-auto mb-3 object-contain drop-shadow-md" />
+            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="w-64 h-auto mx-auto mb-4 rounded-2xl object-contain drop-shadow-md" />
             <h1
               className="text-2xl font-black tracking-tight bg-gradient-to-r from-sky-600 via-blue-700 to-indigo-700 bg-clip-text text-transparent"
               style={{ fontFamily: "'Georgia', serif", letterSpacing: '0.03em' }}
             >
-              Cost Management System
+              FOODEXA
             </h1>
             <p className="text-xs text-slate-500 mt-2 font-medium">
               مرحباً بك في نظام إدارة التكاليف
@@ -403,11 +403,7 @@ export const LoginPage: React.FC = () => {
         <div className="relative w-full flex flex-col justify-between p-12 xl:p-16 z-10">
           {/* top brand */}
           <div className="flex items-center gap-3">
-            <img src={logo3m} alt="" className="w-14 h-14 object-contain drop-shadow-2xl" />
-            <div>
-              <div className="text-xl font-black tracking-tight">3M CMS</div>
-              <div className="text-[11px] text-sky-200/80 tracking-widest" style={{ fontFamily: "'Georgia', serif" }}>COST MANAGEMENT SYSTEM</div>
-            </div>
+            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="w-44 h-auto rounded-xl object-contain drop-shadow-2xl" />
           </div>
 
           {/* slide content */}

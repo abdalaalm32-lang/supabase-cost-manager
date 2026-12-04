@@ -540,7 +540,7 @@ export const TransferDetailPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>إذن صرف وتحويل</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <div class="info-grid">

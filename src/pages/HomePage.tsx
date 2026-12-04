@@ -7,7 +7,7 @@ import {
   Facebook, Instagram, MessageCircle,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import logo3m from "@/assets/logo-3m.png";
+import { FOODEXA_FULL_LOGO } from "@/lib/brand";
 import shotDashboard from "@/assets/home-shots/dashboard.png";
 import shotCost from "@/assets/home-shots/cost-analysis.png";
 import shotVariance from "@/assets/home-shots/variance-analysis.png";
@@ -40,8 +40,7 @@ const NavBar: React.FC = () => (
   <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
       <Link to="/" className="flex items-center gap-3">
-        <img src={logo3m} alt="3M CMS" className="h-10 w-10 object-contain" />
-        <span className="font-black text-lg text-slate-900">3M CMS</span>
+        <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
       </Link>
       <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-slate-700">
         <a href="#features" className="hover:text-emerald-600 transition-colors">المميزات</a>
@@ -71,14 +70,14 @@ const Hero: React.FC<{ onWatch: () => void }> = ({ onWatch }) => (
           تحكم كامل في <span style={{ color: BRAND_GREEN }}>تكاليف مطعمك</span> وزيادة ربحيتك من مكان واحد
         </h1>
         <p className="text-lg text-slate-600 leading-relaxed mb-8 max-w-xl">
-          3M CMS نظام متخصص لإدارة التكاليف والمخزون والإنتاج وتحليل الربحية للمطاعم والكافيهات متعددة الفروع،
+          FOODEXA نظام متخصص لإدارة التكاليف والمخزون والإنتاج وتحليل الربحية للمطاعم والكافيهات متعددة الفروع،
           لمساعدتك على اتخاذ قرارات أسرع وأكثر دقة.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link to="/trial-signup" className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl font-bold text-white shadow-xl shadow-emerald-500/25 hover:opacity-90 transition" style={{ background: BRAND_GREEN }}>
             <ArrowLeft size={18} /> ابدأ التجربة المجانية
           </Link>
-          <a href={`${WHATSAPP}?text=${encodeURIComponent("مرحباً، أرغب في حجز عرض توضيحي (Demo) لنظام 3M CMS. من فضلكم رشحوا لي ميعاد مناسب.")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl font-bold text-white shadow-xl hover:opacity-90 transition" style={{ background: BRAND_BLUE }}>
+          <a href={`${WHATSAPP}?text=${encodeURIComponent("مرحباً، أرغب في حجز عرض توضيحي (Demo) لنظام FOODEXA. من فضلكم رشحوا لي ميعاد مناسب.")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl font-bold text-white shadow-xl hover:opacity-90 transition" style={{ background: BRAND_BLUE }}>
             <Calendar size={18} /> حجز عرض توضيحي
           </a>
           <button onClick={onWatch} className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl font-bold text-slate-800 bg-white border-2 border-slate-200 hover:border-slate-300 transition">
@@ -152,7 +151,7 @@ const Problems: React.FC = () => {
             </ul>
           </div>
           <div className="rounded-3xl p-8 border-2 text-white" style={{ background: `linear-gradient(135deg, ${BRAND_BLUE}, hsl(220,60%,30%))`, borderColor: "transparent" }}>
-            <h3 className="text-xl font-black mb-6 flex items-center gap-2" style={{ color: "hsl(160,80%,70%)" }}><Check size={22} /> مع 3M CMS</h3>
+            <h3 className="text-xl font-black mb-6 flex items-center gap-2" style={{ color: "hsl(160,80%,70%)" }}><Check size={22} /> مع FOODEXA</h3>
             <ul className="space-y-4">
               {solutions.map((s) => (
                 <li key={s} className="flex items-start gap-3 text-slate-100">
@@ -205,7 +204,7 @@ const Screenshots: React.FC = () => (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="text-center mb-14">
         <h2 className="text-3xl md:text-4xl font-black text-slate-900 mb-4">صور من داخل النظام</h2>
-        <p className="text-slate-600">شاشات حقيقية من داخل 3M CMS أثناء العمل</p>
+        <p className="text-slate-600">شاشات حقيقية من داخل FOODEXA أثناء العمل</p>
       </div>
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
         {SCREENSHOTS.map((s) => (
@@ -311,7 +310,7 @@ const Comparison: React.FC = () => {
               <tr className="text-white" style={{ background: BRAND_BLUE }}>
                 <th className="p-4 font-black">العنصر</th>
                 <th className="p-4 font-black">الإدارة التقليدية</th>
-                <th className="p-4 font-black" style={{ background: BRAND_GREEN }}>3M CMS</th>
+                <th className="p-4 font-black" style={{ background: BRAND_GREEN }}>FOODEXA</th>
               </tr>
             </thead>
             <tbody>
@@ -380,7 +379,7 @@ const CTA: React.FC = () => (
   <section className="py-24" style={{ background: `linear-gradient(135deg, ${BRAND_BLUE}, hsl(220,60%,25%))` }}>
     <div className="max-w-4xl mx-auto text-center px-4">
       <h2 className="text-4xl md:text-5xl font-black text-white mb-6 leading-tight">جاهز لزيادة ربحية مطعمك؟</h2>
-      <p className="text-slate-200 text-lg mb-8 max-w-2xl mx-auto">انضم إلى عشرات المطاعم اللي بتستخدم 3M CMS لإدارة تكاليفها وزيادة أرباحها</p>
+      <p className="text-slate-200 text-lg mb-8 max-w-2xl mx-auto">انضم إلى عشرات المطاعم اللي بتستخدم FOODEXA لإدارة تكاليفها وزيادة أرباحها</p>
       <Link to="/trial-signup" className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl text-lg font-black text-white shadow-2xl hover:opacity-90 transition" style={{ background: BRAND_GREEN }}>
         ابدأ تجربتك المجانية الآن <ArrowLeft size={20} />
       </Link>
@@ -393,8 +392,7 @@ const Footer: React.FC = () => (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid md:grid-cols-4 gap-8">
       <div>
         <div className="flex items-center gap-3 mb-4">
-          <img src={logo3m} alt="3M CMS" className="h-10 w-10 object-contain" />
-          <span className="font-black text-white text-lg">3M CMS</span>
+          <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
         </div>
         <p className="text-sm text-slate-400 leading-relaxed mb-4">نظام متكامل لإدارة تكاليف المطاعم والكافيهات متعددة الفروع.</p>
         <div className="flex items-center gap-3">
@@ -431,7 +429,7 @@ const Footer: React.FC = () => (
       </div>
     </div>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 pt-6 border-t border-slate-800 text-center text-xs text-slate-500">
-      © {new Date().getFullYear()} 3M CMS — Powered by Mohamed Abdel Aal. جميع الحقوق محفوظة.
+      © {new Date().getFullYear()} FOODEXA — Powered by Mohamed Abdel Aal. جميع الحقوق محفوظة.
     </div>
   </footer>
 );

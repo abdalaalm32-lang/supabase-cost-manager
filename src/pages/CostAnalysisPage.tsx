@@ -974,7 +974,7 @@ export const CostAnalysisPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>تحليل التكاليف</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   ${filterLine ? `<div class="filter-info">${filterLine}</div>` : ""}

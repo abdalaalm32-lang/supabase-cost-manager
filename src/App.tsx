@@ -7,7 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import React, { Suspense, lazy, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import logo3m from "@/assets/logo-3m.png";
+import { FOODEXA_FULL_LOGO } from "@/lib/brand";
 import loginBg from "@/assets/login-bg.jpg";
 import { LoginPage } from "@/pages/LoginPage";
 import { HomePage } from "@/pages/HomePage";
@@ -124,7 +124,7 @@ const OfflineScreen = () => (
     <img src={loginBg} alt="" className="absolute inset-0 w-full h-full object-cover" />
     <div className="absolute inset-0 bg-[hsl(220,60%,8%)]/80 backdrop-blur-sm" />
     <div className="relative z-10 text-center p-8">
-      <img src={logo3m} alt="3M GSC Logo" className="w-36 h-36 mx-auto mb-6 object-contain drop-shadow-lg" />
+      <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="w-64 h-auto mx-auto mb-6 object-contain rounded-2xl drop-shadow-lg" />
       <h2 className="text-2xl font-black text-foreground mb-3">لا يوجد اتصال بالإنترنت</h2>
       <p className="text-muted-foreground text-sm max-w-xs mx-auto">
         عليك الاتصال بالإنترنت لاستكمال استخدام النظام

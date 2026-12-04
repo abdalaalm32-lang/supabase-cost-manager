@@ -215,7 +215,7 @@ export const CostAdjustmentPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>${title}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   ${filtersText ? `<div style="text-align:center;margin-bottom:10px;font-size:11px;font-weight:bold;border:1px solid #000;padding:6px 8px;">${filtersText}</div>` : ""}

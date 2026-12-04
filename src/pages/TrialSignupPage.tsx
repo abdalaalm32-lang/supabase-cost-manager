@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2, Loader2, MessageCircle } from "lucide-react";
-import logo3m from "@/assets/logo-3m.png";
+import { FOODEXA_FULL_LOGO } from "@/lib/brand";
 
 const BRAND_BLUE = "hsl(220, 70%, 20%)";
 const BRAND_GREEN = "hsl(160, 65%, 40%)";
@@ -125,8 +125,7 @@ export const TrialSignupPage: React.FC = () => {
       <header className="border-b border-slate-200 bg-white/80 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
-            <img src={logo3m} alt="3M CMS" className="h-10 w-10" />
-            <span className="font-black text-lg text-slate-900">3M CMS</span>
+            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
           </Link>
           <Link to="/login" className="text-sm font-bold text-slate-700 hover:text-emerald-700">
             لديك حساب؟ سجل الدخول
@@ -144,7 +143,7 @@ export const TrialSignupPage: React.FC = () => {
             ابدأ تجربتك المجانية الآن
           </h1>
           <p className="text-slate-600 leading-relaxed mb-8">
-            سجل بياناتك واحصل على وصول كامل لجميع مميزات نظام 3M CMS لمدة 14 يوم بدون أي التزامات.
+            سجل بياناتك واحصل على وصول كامل لجميع مميزات نظام FOODEXA لمدة 14 يوم بدون أي التزامات.
           </p>
           <ul className="space-y-3 text-slate-700">
             {[

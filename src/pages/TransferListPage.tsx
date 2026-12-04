@@ -259,7 +259,7 @@ export const TransferListPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>${groups.length > 1 ? "فواتير صرف وتحويل مجمعة" : "إذن صرف وتحويل"}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   ${sections.map(x => x.html).join('<hr style="border:none;border-top:2px dashed #000;margin:18px 0;" />')}

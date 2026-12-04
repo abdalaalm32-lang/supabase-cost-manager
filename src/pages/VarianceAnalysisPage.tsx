@@ -1472,7 +1472,7 @@ export const VarianceAnalysisPage: React.FC = () => {
             <img src="${logoSrc}" onerror="this.style.display='none'"/>
             <div class="brand">
               <h1>${(auth.profile as any)?.company_name || "نظام إدارة التكاليف"}</h1>
-              <p>Cost Management System</p>
+              <p>FOODEXA</p>
             </div>
             <div class="spacer"></div>
           </div>
@@ -2450,7 +2450,7 @@ export const VarianceAnalysisPage: React.FC = () => {
                   </Table>
                 </div>
                 <div className="border-t pt-3 mt-3">
-                  <div className="text-sm font-semibold mb-2">تصنيف 3M GSC للانحراف الإجمالي</div>
+                  <div className="text-sm font-semibold mb-2">تصنيف FOODEXA للانحراف الإجمالي</div>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
                     <div className="flex justify-between px-2 py-1 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"><span>ممتاز</span><span className="font-bold">0% - 1%</span></div>
                     <div className="flex justify-between px-2 py-1 rounded bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200"><span>جيد جدًا</span><span className="font-bold">1% - 2%</span></div>

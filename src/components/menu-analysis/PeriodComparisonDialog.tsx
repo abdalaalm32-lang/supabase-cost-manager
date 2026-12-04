@@ -545,7 +545,7 @@ export const PeriodComparisonDialog: React.FC<Props> = ({ open, onOpenChange, pe
     <img src="${logoSrc}" />
     <div>
       <h1>📊 مقارنة بين الفترات — المصاريف الغير مباشرة</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
 

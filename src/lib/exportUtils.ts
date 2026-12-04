@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
+import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 
 export interface ExportColumn {
   key: string;
@@ -58,7 +59,7 @@ async function loadFontBase64(url: string): Promise<string> {
 // ─── Excel Export ───────────────────────────────────────────────────
 export async function exportToExcel({ title, filename, columns, data, headerGroups, filters }: ExportOptions) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Cost Management System";
+  wb.creator = "FOODEXA";
   const ws = wb.addWorksheet(title.substring(0, 31));
   (ws as any).views = [{ rightToLeft: true }];
 
@@ -83,7 +84,7 @@ export async function exportToExcel({ title, filename, columns, data, headerGrou
   ws.spliceRows(2, 0, []);
   const dateCell = ws.getCell("A2");
   const dateStr = new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
-  dateCell.value = `Cost Management System  •  ${dateStr}`;
+  dateCell.value = `FOODEXA  •  ${dateStr}`;
   dateCell.font = { color: { argb: `FF${XL_TEXT_MUTED}` }, size: 9, name: "Cairo" };
   dateCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${XL_DARK_BG}` } };
   dateCell.alignment = { horizontal: "center", vertical: "middle" };
@@ -244,7 +245,7 @@ export async function exportToPDF({ title, filename, columns, data, headerGroups
   // Logo
   let logoImg: string | null = null;
   try {
-    const response = await fetch("/logo.png");
+    const response = await fetch(FOODEXA_LIGHT_HORIZONTAL_LOGO);
     const blob = await response.blob();
     logoImg = await new Promise<string>((resolve) => {
       const reader = new FileReader();
@@ -257,7 +258,7 @@ export async function exportToPDF({ title, filename, columns, data, headerGroups
 
   if (logoImg) {
     try {
-      doc.addImage(logoImg, "PNG", pageWidth - 26, 5, 16, 16);
+      doc.addImage(logoImg, "PNG", pageWidth - 38, 5, 30, 10);
     } catch {
       // skip logo drawing if image format fails
     }

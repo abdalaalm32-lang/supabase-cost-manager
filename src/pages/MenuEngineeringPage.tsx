@@ -803,7 +803,7 @@ export const MenuEngineeringPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>${titleText}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <div style="text-align:center;margin-bottom:8px;font-size:9px;font-weight:bold;border:1px solid #000;padding:4px 6px;">
@@ -1347,7 +1347,7 @@ export const MenuEngineeringPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>${titleText}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <div class="meta">

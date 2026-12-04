@@ -512,7 +512,7 @@ export const PurchaseReportsPage: React.FC = () => {
     <img src="${logoSrc}" alt="Logo" />
     <div>
       <h1>تقارير المشتريات</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <div class="filters">${filtersLine()}</div>
@@ -611,7 +611,7 @@ export const PurchaseReportsPage: React.FC = () => {
     try {
       const charts = await captureAllCharts();
       const wb = new ExcelJS.Workbook();
-      wb.creator = "Cost Management System";
+      wb.creator = "FOODEXA";
       const ws = wb.addWorksheet("تقرير المشتريات");
       (ws as any).views = [{ rightToLeft: true }];
 

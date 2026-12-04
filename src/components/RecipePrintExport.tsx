@@ -189,7 +189,7 @@ const buildPrintHTML = (
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>${title}</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <div class="info-grid">
@@ -398,7 +398,7 @@ export const MaterialUsagePrintExport: React.FC<MaterialUsageExportProps> = ({
     <img src="${logoSrc}" alt="Logo" class="logo" />
     <div>
       <h1>تقرير استخدام خامة</h1>
-      <p>Cost Management System • ${dateStr}</p>
+      <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
   <p style="margin-bottom:10px;font-size:12px;"><strong>الخامة:</strong> ${materialName} (${materialCode})</p>

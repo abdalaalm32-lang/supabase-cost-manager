@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User, Session, AuthChangeEvent } from "@supabase/supabase-js";
+import { canAccess, getEntryPage } from "@/lib/userAccess";
 
 interface Profile {
   id: string;
@@ -39,11 +40,10 @@ interface AuthContextType {
   }) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (key: string) => boolean;
+  entryPage: string;
 }
 
 const AuthCtx = createContext<AuthContextType>({} as AuthContextType);
-
-const ALWAYS_ALLOWED = new Set(["dashboard"]);
 
 const EMPTY_AUTH: AuthState = {
   isReady: false,
@@ -299,16 +299,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const hasPermission = useCallback((key: string) => {
-    if (ALWAYS_ALLOWED.has(key)) return true;
-    if (auth.profile?.status && auth.profile.status !== "نشط") return false;
-    if (auth.isAdmin) return true;
-    if (auth.isOwner && (key === "settings" || key === "view_pos_stats")) return true;
-    if (!auth.profile) return false;
-    const perms = auth.profile.permissions ?? [];
-    return perms.includes(key);
+    return canAccess(auth, key);
   }, [auth.profile, auth.isAdmin, auth.isOwner]);
 
-  const value = useMemo(() => ({ auth, login, signup, logout, hasPermission }), [auth, hasPermission]);
+  const value = useMemo(() => ({ auth, login, signup, logout, hasPermission, entryPage: getEntryPage(auth) }), [auth, hasPermission]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 };

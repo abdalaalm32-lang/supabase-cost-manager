@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Resolve page access and sign-in destinations through `userAccess.ts` using authenticated profile permissions, not job-title text; job-role templates materialize in company-scoped `job_roles` only on explicit save and never grant system roles.
+
 - Keep contribution analysis read-only with paginated company-scoped activity; aggregate immutable sale/return `cost_snapshot` values through `historicalContributionCost.ts`, never current recipe costs, and retain independently tested allocation/BEP in `contributionAnalysis.ts`.
 - Capture sale costs server-side with triggers for every sale-entry path, freeze finalized snapshots and copy original sale costs to returns; flag backdated or incomplete inputs rather than fabricating historical costs.
 - Store semi-variable fixed parts inside existing period JSON (`expense_classifications.__semi_variable_fixed_parts` and custom expense `fixed_part`); derive the variable remainder and validate the split so existing expense totals remain unchanged without duplicate tables.

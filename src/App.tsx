@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import React, { Suspense, lazy, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Button as AccessButton } from "@/components/ui/button";
 import { FOODEXA_FULL_LOGO } from "@/lib/brand";
 import loginBg from "@/assets/login-bg.jpg";
 import { LoginPage } from "@/pages/LoginPage";
@@ -486,33 +487,33 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const LoginPageWrapper = () => <LoginPage />;
 
 const PermissionGuard: React.FC<{ permKey: string; children: React.ReactNode }> = ({ permKey, children }) => {
-  const { auth, hasPermission, logout } = useAuth();
+  const { auth, hasPermission, logout, entryPage } = useAuth();
   if (!auth.isReady) return <AppLoadingScreen message="جاري التحقق من الصلاحيات..." />;
   if (!auth.session) return <Navigate to="/login" replace />;
   if (!auth.profile && !auth.isAdmin && !auth.isOwner) return <MissingProfileScreen onLogout={logout} />;
-  if (!hasPermission(permKey)) return <Navigate to="/dashboard" replace />;
+  if (!hasPermission(permKey)) return <Navigate to={entryPage} replace />;
   return <>{children}</>;
 };
 
 const AdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { auth } = useAuth();
+  const { auth, entryPage } = useAuth();
   if (!auth.isReady) return <AppLoadingScreen message="جاري التحقق من الحساب..." />;
   if (!auth.session) return <Navigate to="/login" replace />;
-  if (!auth.isAdmin) return <Navigate to="/dashboard" replace />;
+  if (!auth.isAdmin) return <Navigate to={entryPage} replace />;
   return <>{children}</>;
 };
 
 const OwnerOrAdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { auth, hasPermission, logout } = useAuth();
+  const { auth, hasPermission, logout, entryPage } = useAuth();
   if (!auth.isReady) return <AppLoadingScreen message="جاري التحقق من الحساب..." />;
   if (!auth.session) return <Navigate to="/login" replace />;
   if (!auth.profile && !auth.isAdmin && !auth.isOwner) return <MissingProfileScreen onLogout={logout} />;
-  if (!auth.isAdmin && !auth.isOwner && !hasPermission("settings")) return <Navigate to="/dashboard" replace />;
+  if (!auth.isAdmin && !auth.isOwner && !hasPermission("settings")) return <Navigate to={entryPage} replace />;
   return <>{children}</>;
 };
 
 const AppRoutes = () => {
-  const { auth, logout } = useAuth();
+  const { auth, logout, entryPage } = useAuth();
   const location = useLocation();
 
   const loginReason = new URLSearchParams(location.search).get("reason");
@@ -527,7 +528,7 @@ const AppRoutes = () => {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/trial-signup" element={<TrialSignupPage />} />
-        <Route path="/login" element={auth.session && !allowLoginMessage ? <Navigate to="/dashboard" replace /> : <LoginPageWrapper />} />
+        <Route path="/login" element={auth.session && !allowLoginMessage ? <Navigate to={entryPage} replace /> : <LoginPageWrapper />} />
 
         <Route
           path="/*"
@@ -539,7 +540,8 @@ const AppRoutes = () => {
                 userName={auth.profile?.full_name || ""}
               >
                 <Routes>
-                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/dashboard" element={<PermissionGuard permKey="dashboard"><DashboardPage /></PermissionGuard>} />
+                  <Route path="/access-denied" element={<div className="p-8 space-y-4 text-center"><h1 className="text-xl font-bold">لا توجد صفحات مسموحة لحسابك</h1><p className="text-muted-foreground">تواصل مع مدير الشركة لتحديد صلاحيات الوصول.</p><AccessButton onClick={logout}>تسجيل الخروج</AccessButton></div>} />
                   <Route path="/pos" element={<Navigate to="/pos/screen" replace />} />
                   <Route path="/pos/screen" element={<PermissionGuard permKey="pos"><PosScreenPage /></PermissionGuard>} />
                   <Route path="/sales" element={<Navigate to="/pos/invoices" replace />} />
@@ -600,7 +602,7 @@ const AppRoutes = () => {
                   <Route path="/cost-adjustment/add" element={<PermissionGuard permKey="cost-adjustment"><AddCostAdjustmentPage /></PermissionGuard>} />
                   <Route path="/cost-adjustment/edit/:id" element={<PermissionGuard permKey="cost-adjustment"><AddCostAdjustmentPage /></PermissionGuard>} />
                   <Route path="/cost-adjustment/view/:id" element={<PermissionGuard permKey="cost-adjustment"><AddCostAdjustmentPage /></PermissionGuard>} />
-                  <Route path="/pnl" element={<PnlPage />} />
+                  <Route path="/pnl" element={<PermissionGuard permKey="pnl"><PnlPage /></PermissionGuard>} />
                   <Route path="/reports" element={<PermissionGuard permKey="reports"><Navigate to="/reports/inventory-movement" replace /></PermissionGuard>} />
                   <Route path="/reports/inventory-movement" element={<PermissionGuard permKey="reports"><InventoryMovementPage /></PermissionGuard>} />
                   <Route path="/reports/purchases" element={<PermissionGuard permKey="reports"><PurchaseReportsPage /></PermissionGuard>} />
@@ -626,7 +628,7 @@ const AppRoutes = () => {
                   <Route path="/company-settings/users" element={<OwnerOrAdminGuard><CompanySettingsPage /></OwnerOrAdminGuard>} />
                   <Route path="/company-settings/warehouses" element={<OwnerOrAdminGuard><SettingsWarehousesPage /></OwnerOrAdminGuard>} />
                   <Route path="/company-settings/branches" element={<OwnerOrAdminGuard><SettingsBranchesPage /></OwnerOrAdminGuard>} />
-                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="*" element={<Navigate to={entryPage} replace />} />
                 </Routes>
               </SystemLayout>
             </ProtectedRoute>

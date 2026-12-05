@@ -223,6 +223,8 @@ export const SystemLayout: React.FC<SystemLayoutProps> = ({
     const isGroupActive = hasChildren && isChildActive(item);
     const hasAccess = canAccessItem(item);
 
+    if (item.id === "dashboard" && !hasAccess) return null;
+
     if (item.id === "settings" && !auth.isAdmin) return null;
     if (item.id === "company-settings" && !auth.isAdmin && !auth.isOwner && !hasPermission("settings")) return null;
 

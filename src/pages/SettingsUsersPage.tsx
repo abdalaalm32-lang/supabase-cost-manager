@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { JobRoleSelect } from "@/components/JobRoleSelect";
+import { resolveJobRoleSelection } from "@/lib/jobRoleSelection";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -257,7 +259,8 @@ export const SettingsUsersPage: React.FC = () => {
         }
       }
 
-      const { data: userCode } = await supabase.rpc("generate_user_code", { p_company_id: companyId! });
+      const jobRoleId = await resolveJobRoleSelection(formJobRoleId, companyId, formPermissions);
+      const { data: userCode } = await supabase.rpc("generate_user_code", { p_company_id: companyId ?? "" });
 
       const res = await supabase.functions.invoke("create-admin-user", {
         body: {
@@ -268,7 +271,7 @@ export const SettingsUsersPage: React.FC = () => {
           role: "مستخدم",
           permissions: formPermissions,
           branch_id: formBranchId || null,
-          job_role_id: formJobRoleId || null,
+          job_role_id: jobRoleId,
           user_code: userCode,
           status: formStatus ? "نشط" : "موقف",
           subscription_type: formSubscriptionType,
@@ -303,6 +306,7 @@ export const SettingsUsersPage: React.FC = () => {
       toast.success("تم إضافة المستخدم بنجاح");
       setIsDialogOpen(false);
       resetForm();
+      queryClient.invalidateQueries({ queryKey: ["job-roles"] });
       queryClient.invalidateQueries({ queryKey: ["settings-users"] });
     },
     onError: (e: any) => {
@@ -311,7 +315,8 @@ export const SettingsUsersPage: React.FC = () => {
       if (msg.includes("الحد الأقصى") || msg.includes("max_users")) {
         setIsDialogOpen(false);
         setIsLimitDialogOpen(true);
-        queryClient.invalidateQueries({ queryKey: ["settings-users"] });
+        queryClient.invalidateQueries({ queryKey: ["job-roles"] });
+      queryClient.invalidateQueries({ queryKey: ["settings-users"] });
         queryClient.invalidateQueries({ queryKey: ["company"] });
       } else {
         toast.error(msg);
@@ -322,12 +327,13 @@ export const SettingsUsersPage: React.FC = () => {
   const updateUser = useMutation({
     mutationFn: async () => {
       if (!detailUser) return;
+      const jobRoleId = await resolveJobRoleSelection(formJobRoleId, companyId, formPermissions);
       const { error } = await supabase
         .from("profiles")
         .update({
           full_name: formName,
           branch_id: formBranchId || null,
-          job_role_id: formJobRoleId || null,
+          job_role_id: jobRoleId,
           status: formStatus ? "نشط" : "موقف",
           permissions: formPermissions,
           avatar_url: formAvatarUrl,
@@ -343,6 +349,7 @@ export const SettingsUsersPage: React.FC = () => {
       toast.success("تم تحديث المستخدم بنجاح");
       setIsDialogOpen(false);
       resetForm();
+      queryClient.invalidateQueries({ queryKey: ["job-roles"] });
       queryClient.invalidateQueries({ queryKey: ["settings-users"] });
     },
     onError: (e: any) => toast.error(e.message),
@@ -386,6 +393,7 @@ export const SettingsUsersPage: React.FC = () => {
       toast.success("تم حذف المستخدم بنجاح");
       setIsDeleteDialogOpen(false);
       setDeleteTargetUser(null);
+      queryClient.invalidateQueries({ queryKey: ["job-roles"] });
       queryClient.invalidateQueries({ queryKey: ["settings-users"] });
     },
     onError: (e: any) => toast.error(e.message),
@@ -600,20 +608,10 @@ export const SettingsUsersPage: React.FC = () => {
 
                 <div className="space-y-2">
                   <Label>الدور الوظيفي</Label>
-                  <Select value={formJobRoleId} onValueChange={(val) => {
-                    setFormJobRoleId(val);
-                    const selectedRole = jobRoles?.find((jr) => jr.id === val);
-                    if (selectedRole && (selectedRole as any).default_permissions) {
-                      setFormPermissions((selectedRole as any).default_permissions);
-                    }
-                  }}>
-                    <SelectTrigger className="glass-input"><SelectValue placeholder="اختر الدور الوظيفي" /></SelectTrigger>
-                    <SelectContent>
-                      {jobRoles?.map((jr) => (
-                        <SelectItem key={jr.id} value={jr.id}>{jr.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <JobRoleSelect value={formJobRoleId} roles={jobRoles} onChange={(value, permissions) => {
+                    setFormJobRoleId(value);
+                    if (!value.startsWith("custom:") || !formJobRoleId.startsWith("custom:")) setFormPermissions(permissions);
+                  }} />
                 </div>
 
                 <div className="space-y-2">
@@ -647,7 +645,8 @@ export const SettingsUsersPage: React.FC = () => {
                           setFormStatus(!checked);
                         } else {
                           toast.success(`تم تغيير حالة الحساب إلى "${newStatus}"`);
-                          queryClient.invalidateQueries({ queryKey: ["settings-users"] });
+                          queryClient.invalidateQueries({ queryKey: ["job-roles"] });
+      queryClient.invalidateQueries({ queryKey: ["settings-users"] });
                         }
                       }
                     }} dir="ltr" />
@@ -669,7 +668,8 @@ export const SettingsUsersPage: React.FC = () => {
                           .eq("id", detailUser.id);
                         if (!error) {
                           setDetailUser({ ...detailUser, pos_password: val });
-                          queryClient.invalidateQueries({ queryKey: ["settings-users"] });
+                          queryClient.invalidateQueries({ queryKey: ["job-roles"] });
+      queryClient.invalidateQueries({ queryKey: ["settings-users"] });
                         }
                       }}
                       placeholder="اتركه فارغاً لإلغاء الحماية"
@@ -740,7 +740,8 @@ export const SettingsUsersPage: React.FC = () => {
                                 .update({ avatar_url: dataUrl } as any)
                                 .eq("id", detailUser.id);
                               if (error) throw error;
-                              queryClient.invalidateQueries({ queryKey: ["settings-users"] });
+                              queryClient.invalidateQueries({ queryKey: ["job-roles"] });
+      queryClient.invalidateQueries({ queryKey: ["settings-users"] });
                               toast.success("تم تحديث الصورة");
                             }
                           } catch (err: any) {
@@ -770,7 +771,8 @@ export const SettingsUsersPage: React.FC = () => {
                             setFormAvatarUrl(null);
                             if (detailUser) {
                               await supabase.from("profiles").update({ avatar_url: null } as any).eq("id", detailUser.id);
-                              queryClient.invalidateQueries({ queryKey: ["settings-users"] });
+                              queryClient.invalidateQueries({ queryKey: ["job-roles"] });
+      queryClient.invalidateQueries({ queryKey: ["settings-users"] });
                               toast.success("تم حذف الصورة");
                             }
                           }}

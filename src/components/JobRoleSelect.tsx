@@ -15,8 +15,12 @@ export function JobRoleSelect({ value, roles = [], onChange }: {
     }}>
       <SelectTrigger className="glass-input" aria-label="الدور الوظيفي"><SelectValue placeholder="اختر الدور الوظيفي" /></SelectTrigger>
       <SelectContent>
-        {JOB_ROLE_PRESETS.map((preset) => <SelectItem key={preset.name} value={`preset:${preset.name}`}>{preset.name}</SelectItem>)}
-        {roles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name} (محفوظ)</SelectItem>)}
+        {JOB_ROLE_PRESETS.map((preset) => {
+          const existing = roles.find((role) => role.name.trim() === preset.name);
+          return <SelectItem key={preset.name} value={existing?.id ?? `preset:${preset.name}`}>{preset.name}</SelectItem>;
+        })}
+        {roles.filter((role) => !JOB_ROLE_PRESETS.some((preset) => role.name.trim() === preset.name))
+          .map((role) => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}
         <SelectItem value="custom">دور مخصص</SelectItem>
       </SelectContent>
     </Select>

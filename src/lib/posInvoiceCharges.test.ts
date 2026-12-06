@@ -17,13 +17,12 @@ describe("calculatePosInvoiceCharges", () => {
     expect(result.total).toBeCloseTo(114.912);
   });
 
-  it("calculates tax on discounted items only when service is excluded", () => {
+  it("calculates tax and service independently on discounted items by default", () => {
     const result = calculatePosInvoiceCharges({
       subtotal: 100,
       discountAmount: 10,
       serviceRate: 12,
       taxRate: 14,
-      taxIncludesService: false,
     });
 
     expect(result.serviceAmount).toBeCloseTo(10.8);

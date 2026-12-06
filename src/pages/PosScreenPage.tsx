@@ -549,7 +549,7 @@ export const PosScreenPage: React.FC = () => {
   const taxEnabled = editingSaleId ? storedTaxEnabled : taxRate > 0;
   const serviceRate = editingSaleId ? storedServiceRate : Number(selectedBranch?.service_rate ?? 0);
   const taxIncludesService = editingSaleId ? storedTaxIncludesService : (selectedBranch?.tax_includes_service ?? false);
-  const { afterDiscount, serviceAmount, taxAmount, total } = calculatePosInvoiceCharges({
+  const { serviceAmount, taxAmount, total } = calculatePosInvoiceCharges({
     subtotal,
     discountAmount,
     taxRate: taxEnabled ? taxRate : 0,

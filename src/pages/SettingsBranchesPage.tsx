@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
-  Building2, MapPin, Plus, MoreHorizontal, Pencil, Trash2, ToggleLeft, Search, MessageCircle, AlertTriangle
+  Building2, MapPin, Plus, MoreHorizontal, Pencil, Trash2, ToggleLeft, Search, MessageCircle, AlertTriangle, Percent, ReceiptText
 } from "lucide-react";
 import { ExportButtons } from "@/components/ExportButtons";
 
@@ -38,6 +38,8 @@ export const SettingsBranchesPage: React.FC = () => {
   const [formManagerId, setFormManagerId] = useState("");
   const [formActive, setFormActive] = useState(true);
   const [formTablesCount, setFormTablesCount] = useState<number>(0);
+  const [formTaxRate, setFormTaxRate] = useState<number>(0);
+  const [formServiceRate, setFormServiceRate] = useState<number>(0);
 
   const { data: branches, isLoading } = useQuery({
     queryKey: ["settings-branches", companyId],
@@ -91,7 +93,8 @@ export const SettingsBranchesPage: React.FC = () => {
   const maxWarehouses = companyData?.max_warehouses ?? 999;
 
   const resetForm = () => {
-    setFormName(""); setFormAddress(""); setFormManagerId(""); setFormActive(true); setFormTablesCount(0); setEditBranch(null);
+    setFormName(""); setFormAddress(""); setFormManagerId(""); setFormActive(true); setFormTablesCount(0);
+    setFormTaxRate(0); setFormServiceRate(0); setEditBranch(null);
   };
 
   const openAdd = () => {
@@ -108,6 +111,8 @@ export const SettingsBranchesPage: React.FC = () => {
     setFormManagerId(b.manager_id || "");
     setFormActive(b.active);
     setFormTablesCount(Number(b.tables_count) || 0);
+    setFormTaxRate(Number(b.tax_rate ?? 0));
+    setFormServiceRate(Number(b.service_rate ?? 0));
     setIsDialogOpen(true);
   };
 
@@ -140,11 +145,19 @@ export const SettingsBranchesPage: React.FC = () => {
     mutationFn: async () => {
       if (!formName.trim()) throw new Error("اسم الفرع مطلوب");
       const tablesCountSafe = Math.max(0, Math.floor(Number(formTablesCount) || 0));
+      const taxRateSafe = Number(formTaxRate ?? 0);
+      const serviceRateSafe = Number(formServiceRate ?? 0);
+      if (taxRateSafe < 0 || taxRateSafe > 100 || serviceRateSafe < 0 || serviceRateSafe > 100) {
+        throw new Error("نسبة الضريبة والخدمة يجب أن تكون بين 0 و100");
+      }
       if (editBranch) {
         const { error } = await supabase.from("branches").update({
           name: formName, address: formAddress || null,
           manager_id: formManagerId || null, active: formActive,
           tables_count: tablesCountSafe,
+          tax_rate: taxRateSafe,
+          service_rate: serviceRateSafe,
+          tax_includes_service: false,
         } as any).eq("id", editBranch.id);
         if (error) throw error;
       } else {
@@ -169,6 +182,9 @@ export const SettingsBranchesPage: React.FC = () => {
           name: formName, address: formAddress || null,
           manager_id: formManagerId || null, active: formActive,
           tables_count: tablesCountSafe,
+          tax_rate: taxRateSafe,
+          service_rate: serviceRateSafe,
+          tax_includes_service: false,
           company_id: companyId!, code,
         } as any);
         if (error) throw error;
@@ -264,8 +280,8 @@ export const SettingsBranchesPage: React.FC = () => {
           <Input placeholder="بحث بالاسم أو الكود أو العنوان..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pr-9" />
         </div>
         <ExportButtons
-          data={filtered.map((b: any) => ({ code: b.code || "—", name: b.name, address: b.address || "—", manager: getManagerName(b.manager_id), status: b.active ? "نشط" : "متوقف" }))}
-          columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الاسم" }, { key: "address", label: "العنوان" }, { key: "manager", label: "المدير" }, { key: "status", label: "الحالة" }]}
+          data={filtered.map((b: any) => ({ code: b.code || "—", name: b.name, address: b.address || "—", manager: getManagerName(b.manager_id), tax: `${Number(b.tax_rate ?? 0)}%`, service: `${Number(b.service_rate ?? 0)}%`, status: b.active ? "نشط" : "متوقف" }))}
+          columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الاسم" }, { key: "address", label: "العنوان" }, { key: "manager", label: "المدير" }, { key: "tax", label: "الضريبة" }, { key: "service", label: "الخدمة" }, { key: "status", label: "الحالة" }]}
           filename="الفروع"
           title="الفروع"
         />
@@ -281,15 +297,17 @@ export const SettingsBranchesPage: React.FC = () => {
                 <TableHead className="text-right">الاسم</TableHead>
                 <TableHead className="text-right">العنوان</TableHead>
                 <TableHead className="text-right">المدير</TableHead>
+                <TableHead className="text-right">الضريبة</TableHead>
+                <TableHead className="text-right">الخدمة</TableHead>
                 <TableHead className="text-right">الحالة</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-10 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
               ) : filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center py-10 text-muted-foreground">لا يوجد فروع</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-10 text-muted-foreground">لا يوجد فروع</TableCell></TableRow>
               ) : (
                 filtered.map(branch => (
                   <TableRow key={branch.id}>
@@ -297,6 +315,8 @@ export const SettingsBranchesPage: React.FC = () => {
                     <TableCell className="font-semibold">{branch.name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{branch.address || "—"}</TableCell>
                     <TableCell className="text-sm">{getManagerName(branch.manager_id)}</TableCell>
+                    <TableCell><Badge variant="outline">{Number(branch.tax_rate ?? 0)}%</Badge></TableCell>
+                    <TableCell><Badge variant="outline">{Number(branch.service_rate ?? 0)}%</Badge></TableCell>
                     <TableCell>
                       <Badge variant={branch.active ? "default" : "destructive"} className="text-xs">
                         {branch.active ? "نشط" : "متوقف"}
@@ -367,6 +387,32 @@ export const SettingsBranchesPage: React.FC = () => {
                 <p className="text-[11px] text-muted-foreground">
                   سيتم ترقيم الطاولات تلقائيًا من T1 إلى T{formTablesCount || "N"}. اتركها 0 لإخفاء شاشة الطاولات.
                 </p>
+              </div>
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <ReceiptText className="h-4 w-4 text-primary" />
+                  <div>
+                    <h4 className="text-sm font-bold">إعدادات فاتورة نقطة البيع</h4>
+                    <p className="text-[11px] text-muted-foreground">تُطبق تلقائيًا على الفواتير الجديدة ولا يستطيع الكاشير تغييرها.</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="branch-tax-rate">نسبة الضريبة (%)</Label>
+                    <div className="relative">
+                      <Percent className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                      <Input id="branch-tax-rate" type="number" min={0} max={100} step="0.01" value={formTaxRate} onChange={e => setFormTaxRate(Number(e.target.value))} className="pr-9" placeholder="0" />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="branch-service-rate">نسبة الخدمة (%)</Label>
+                    <div className="relative">
+                      <Percent className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                      <Input id="branch-service-rate" type="number" min={0} max={100} step="0.01" value={formServiceRate} onChange={e => setFormServiceRate(Number(e.target.value))} className="pr-9" placeholder="0" />
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground rounded-lg bg-background/60 p-3">تُحسب الضريبة والخدمة بشكل مستقل على قيمة الأصناف بعد الخصم.</p>
               </div>
               <div className="flex items-center justify-between">
                 <Label>حالة الفرع</Label>

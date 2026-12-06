@@ -25,6 +25,7 @@ import {
   ChefHat, CheckCircle2, Clock, MapPin, Phone, PlayCircle
 , Smartphone } from "lucide-react";
 import { printCustomerReceipt, printKitchenReceipt, printViaIframe } from "@/lib/posPrintUtils";
+import { calculatePosInvoiceCharges } from "@/lib/posInvoiceCharges";
 import { PosHeldInvoices } from "@/components/pos/PosHeldInvoices";
 
 import { PosShiftManager } from "@/components/pos/PosShiftManager";
@@ -97,9 +98,10 @@ export const PosScreenPage: React.FC = () => {
   const [cart, setCart] = useState<CartItem[]>(saved?.cart || []);
   const [branchId, setBranchId] = useState<string>(saved?.branchId || "");
   const [saleDate, setSaleDate] = useState<Date>(saved?.saleDate ? new Date(saved.saleDate) : new Date());
-  const [taxEnabled, setTaxEnabled] = useState(saved?.taxEnabled || false);
-  const [taxRate, setTaxRate] = useState<number>(saved?.taxRate || 0);
-  const [taxInputVisible, setTaxInputVisible] = useState(saved?.taxInputVisible || false);
+  const [storedTaxEnabled, setStoredTaxEnabled] = useState<boolean>(saved?.editingSaleId ? (saved?.storedTaxEnabled ?? saved?.taxEnabled ?? false) : false);
+  const [storedTaxRate, setStoredTaxRate] = useState<number>(saved?.editingSaleId ? Number(saved?.storedTaxRate ?? saved?.taxRate ?? 0) : 0);
+  const [storedServiceRate, setStoredServiceRate] = useState<number>(saved?.editingSaleId ? Number(saved?.storedServiceRate ?? 0) : 0);
+  const [storedTaxIncludesService, setStoredTaxIncludesService] = useState<boolean>(saved?.editingSaleId ? (saved?.storedTaxIncludesService ?? false) : false);
   const [discountEnabled, setDiscountEnabled] = useState(saved?.discountEnabled || false);
   const [discountType, setDiscountType] = useState<"percent" | "fixed">(saved?.discountType || "percent");
   const [discountValue, setDiscountValue] = useState<number>(saved?.discountValue || 0);
@@ -295,9 +297,9 @@ export const PosScreenPage: React.FC = () => {
   });
 
   useEffect(() => {
-    const draft = { cart, branchId, saleDate: saleDate.toISOString(), taxEnabled, taxRate, taxInputVisible, discountEnabled, discountType, discountValue, discountInPnl, editingSaleId, customerName, tableNumber, orderType, paymentMethod, deliveryFee, customerPhone, customerAddress };
+    const draft = { cart, branchId, saleDate: saleDate.toISOString(), storedTaxEnabled, storedTaxRate, storedServiceRate, storedTaxIncludesService, discountEnabled, discountType, discountValue, discountInPnl, editingSaleId, customerName, tableNumber, orderType, paymentMethod, deliveryFee, customerPhone, customerAddress };
     sessionStorage.setItem("pos_draft", JSON.stringify(draft));
-  }, [cart, branchId, saleDate, taxEnabled, taxRate, taxInputVisible, discountEnabled, discountType, discountValue, discountInPnl, editingSaleId, customerName, tableNumber, orderType, paymentMethod, deliveryFee, customerPhone, customerAddress]);
+  }, [cart, branchId, saleDate, storedTaxEnabled, storedTaxRate, storedServiceRate, storedTaxIncludesService, discountEnabled, discountType, discountValue, discountInPnl, editingSaleId, customerName, tableNumber, orderType, paymentMethod, deliveryFee, customerPhone, customerAddress]);
 
   // Load archived sale from navigation state
   useEffect(() => {
@@ -319,9 +321,10 @@ export const PosScreenPage: React.FC = () => {
       setEditingSaleId(saleId);
       setBranchId(sale.branch_id || "");
       // date is always today
-      setTaxEnabled(sale.tax_enabled);
-      setTaxRate(sale.tax_rate || 0);
-      setTaxInputVisible(sale.tax_enabled);
+      setStoredTaxEnabled(sale.tax_enabled);
+      setStoredTaxRate(Number(sale.tax_rate ?? 0));
+      setStoredServiceRate(Number((sale as any).service_rate ?? 0));
+      setStoredTaxIncludesService((sale as any).tax_includes_service ?? false);
       setOrderType((sale as any).order_type || "صالة");
       setPaymentMethod((sale as any).payment_method || "كاش");
       setTableNumber((sale as any).table_number || "");
@@ -518,9 +521,10 @@ export const PosScreenPage: React.FC = () => {
     setDiscountEnabled(false);
     setDiscountValue(0);
     setDiscountInPnl(true);
-    setTaxEnabled(false);
-    setTaxRate(0);
-    setTaxInputVisible(false);
+    setStoredTaxEnabled(false);
+    setStoredTaxRate(0);
+    setStoredServiceRate(0);
+    setStoredTaxIncludesService(false);
     setCustomerName("");
     setCustomerPhone("");
     setCustomerAddress("");
@@ -540,18 +544,28 @@ export const PosScreenPage: React.FC = () => {
   const discountAmount = discountEnabled
     ? discountType === "percent" ? (subtotal * discountValue) / 100 : discountValue
     : 0;
-  const afterDiscount = subtotal - discountAmount;
-  const taxAmount = taxEnabled ? (afterDiscount * taxRate) / 100 : 0;
-  const total = afterDiscount + taxAmount;
+  const selectedBranch = branches?.find((branch) => branch.id === branchId);
+  const taxRate = editingSaleId ? storedTaxRate : Number(selectedBranch?.tax_rate ?? 0);
+  const taxEnabled = editingSaleId ? storedTaxEnabled : taxRate > 0;
+  const serviceRate = editingSaleId ? storedServiceRate : Number(selectedBranch?.service_rate ?? 0);
+  const taxIncludesService = editingSaleId ? storedTaxIncludesService : (selectedBranch?.tax_includes_service ?? false);
+  const { afterDiscount, serviceAmount, taxAmount, total } = calculatePosInvoiceCharges({
+    subtotal,
+    discountAmount,
+    taxRate: taxEnabled ? taxRate : 0,
+    serviceRate,
+    taxIncludesService,
+  });
 
   // Resume held invoice
   const handleResumeHeld = (sale: any, saleItems: any[]) => {
     setEditingSaleId(sale.id);
     setBranchId(sale.branch_id || "");
     // date is always today
-    setTaxEnabled(sale.tax_enabled);
-    setTaxRate(sale.tax_rate || 0);
-    setTaxInputVisible(sale.tax_enabled);
+    setStoredTaxEnabled(sale.tax_enabled);
+    setStoredTaxRate(Number(sale.tax_rate ?? 0));
+    setStoredServiceRate(Number((sale as any).service_rate ?? 0));
+    setStoredTaxIncludesService((sale as any).tax_includes_service ?? false);
     setOrderType(sale.order_type || "صالة");
     setPaymentMethod(sale.payment_method || "كاش");
     setTableNumber((sale as any).table_number || "");
@@ -588,6 +602,7 @@ export const PosScreenPage: React.FC = () => {
         date: saleDate.toISOString(),
         total_amount: total, status,
         tax_enabled: taxEnabled, tax_rate: taxEnabled ? taxRate : 0, tax_amount: taxAmount,
+        service_rate: serviceRate, service_amount: serviceAmount, tax_includes_service: taxIncludesService,
         discount_amount: discountAmount,
         discount_in_pnl: discountEnabled ? discountInPnl : true,
         order_type: orderType,
@@ -645,7 +660,7 @@ export const PosScreenPage: React.FC = () => {
           items: cart.map((c) => ({ name: c.name, quantity: c.quantity, unit_price: c.unit_price, notes: c.notes })),
           subtotal, discountAmount,
           discountLabel: discountEnabled ? (discountType === "percent" ? `${discountValue}%` : `${discountValue} EGP`) : "",
-          taxAmount, taxRate, total,
+          taxAmount, taxRate, serviceAmount, serviceRate, total,
           companyName: company?.name,
           notes: cart.filter(c => c.notes).map(c => `${c.name}: ${c.notes}`).join(" | ") || undefined,
           orderType,
@@ -913,10 +928,6 @@ export const PosScreenPage: React.FC = () => {
                       else { setDiscountPnlDialogOpen(true); }
                     }} className="scale-75" />
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] text-muted-foreground">ضريبة</span>
-                    <Switch dir="ltr" checked={taxEnabled} onCheckedChange={(v) => { setTaxEnabled(v); if (v) setTaxInputVisible(true); else { setTaxInputVisible(false); setTaxRate(0); } }} className="scale-75" />
-                  </div>
                 </div>
               </div>
 
@@ -1080,11 +1091,21 @@ export const PosScreenPage: React.FC = () => {
                 </div>
               )}
 
-              {taxEnabled && taxInputVisible && (
-                <div className="mb-2">
-                  <div className="flex items-center gap-2">
-                    <Input type="number" placeholder="نسبة الضريبة %" value={taxRate || ""} onChange={(e) => setTaxRate(Number(e.target.value))} className="glass-input h-8 text-xs" />
-                    <span className="text-muted-foreground text-xs shrink-0">%</span>
+              {branchId && (
+                <div className="mb-2 rounded-xl border border-primary/20 bg-primary/5 p-2.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-bold text-foreground">رسوم {selectedBranch?.name || "الفرع"}</span>
+                    <Badge variant="outline" className="text-[9px] h-4 px-1.5">تلقائي من إعدادات الفرع</Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-background/60 px-2.5 py-1.5 flex items-center justify-between">
+                      <span className="text-[10px] text-muted-foreground">الخدمة</span>
+                      <span className="text-xs font-black text-foreground">{serviceRate}%</span>
+                    </div>
+                    <div className="rounded-lg bg-background/60 px-2.5 py-1.5 flex items-center justify-between">
+                      <span className="text-[10px] text-muted-foreground">الضريبة</span>
+                      <span className="text-xs font-black text-foreground">{taxEnabled ? taxRate : 0}%</span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1186,6 +1207,15 @@ export const PosScreenPage: React.FC = () => {
                         خصم {discountType === "percent" ? `${discountValue}%` : `${discountValue} EGP`}
                       </Badge>
                       <span className="text-xs font-semibold text-destructive">- {discountAmount.toFixed(2)} EGP</span>
+                    </div>
+                  )}
+                  {serviceRate > 0 && (
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline" className="gap-1 text-[10px]">
+                        <Percent className="h-2.5 w-2.5" />
+                        خدمة {serviceRate}%
+                      </Badge>
+                      <span className="text-xs font-semibold text-primary">{serviceAmount.toFixed(2)} EGP</span>
                     </div>
                   )}
                   {taxEnabled && taxRate > 0 && (

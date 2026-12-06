@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import { calculatePosInvoiceCharges } from "@/lib/posInvoiceCharges";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -183,9 +184,18 @@ export const PosInvoicesPage: React.FC = () => {
 
   const editSubtotal = editItems.reduce((s, i) => s + i.unit_price * i.quantity, 0);
   const editDiscountAmount = selectedSale?.discount_amount || 0;
-  const editAfterDiscount = editSubtotal - editDiscountAmount;
-  const editTaxAmount = selectedSale?.tax_enabled ? (editAfterDiscount * (selectedSale?.tax_rate || 0)) / 100 : 0;
-  const editTotal = editAfterDiscount + editTaxAmount;
+  const editServiceRate = Number(selectedSale?.service_rate ?? 0);
+  const {
+    serviceAmount: editServiceAmount,
+    taxAmount: editTaxAmount,
+    total: editTotal,
+  } = calculatePosInvoiceCharges({
+    subtotal: editSubtotal,
+    discountAmount: editDiscountAmount,
+    taxRate: selectedSale?.tax_enabled ? Number(selectedSale?.tax_rate ?? 0) : 0,
+    serviceRate: editServiceRate,
+    taxIncludesService: selectedSale?.tax_includes_service ?? false,
+  });
 
   // Save edits
   const saveEdits = useMutation({
@@ -200,7 +210,7 @@ export const PosInvoicesPage: React.FC = () => {
       for (const item of editItems) {
         await supabase.from("pos_sale_items").update({ quantity: item.quantity, total: item.unit_price * item.quantity }).eq("id", item.id);
       }
-      await supabase.from("pos_sales").update({ total_amount: editTotal, tax_amount: editTaxAmount }).eq("id", selectedSale.id);
+      await supabase.from("pos_sales").update({ total_amount: editTotal, tax_amount: editTaxAmount, service_amount: editServiceAmount } as any).eq("id", selectedSale.id);
     },
     onSuccess: () => {
       toast.success("تم حفظ التعديلات");
@@ -262,6 +272,12 @@ export const PosInvoicesPage: React.FC = () => {
       ? `<tr>
           <td colspan="4" style="border:1px solid #000;padding:6px 8px;text-align:left;font-size:11px;color:#c00;">(-) خصم</td>
           <td style="border:1px solid #000;padding:6px 8px;text-align:center;font-size:12px;font-weight:bold;color:#c00;">- ${editDiscountAmount.toFixed(2)} EGP</td>
+        </tr>` : "";
+
+    const serviceRow = editServiceRate > 0
+      ? `<tr>
+          <td colspan="4" style="border:1px solid #000;padding:6px 8px;text-align:left;font-size:11px;">خدمة (${editServiceRate}%)</td>
+          <td style="border:1px solid #000;padding:6px 8px;text-align:center;font-size:12px;font-weight:bold;">${editServiceAmount.toFixed(2)} EGP</td>
         </tr>` : "";
 
     const taxRow = selectedSale?.tax_enabled && (selectedSale?.tax_rate || 0) > 0
@@ -326,6 +342,7 @@ export const PosInvoicesPage: React.FC = () => {
         <td style="border:1px solid #000;padding:6px 8px;text-align:center;font-size:12px;font-weight:bold;">${editSubtotal.toFixed(2)} EGP</td>
       </tr>
       ${discountRow}
+      ${serviceRow}
       ${taxRow}
       <tr style="background:#f0f0f0;">
         <td colspan="4" style="border:1px solid #000;padding:8px;text-align:left;font-size:13px;font-weight:bold;">الإجمالي النهائي</td>
@@ -629,6 +646,15 @@ export const PosInvoicesPage: React.FC = () => {
                     خصم
                   </Badge>
                   <span className="text-sm font-semibold text-destructive">- {editDiscountAmount.toFixed(2)} EGP</span>
+                </div>
+              )}
+              {editServiceRate > 0 && (
+                <div className="flex items-center justify-between">
+                  <Badge variant="outline" className="gap-1 text-xs">
+                    <Tag className="h-3 w-3" />
+                    خدمة = {editServiceRate}%
+                  </Badge>
+                  <span className="text-sm font-semibold text-primary">{editServiceAmount.toFixed(2)} EGP</span>
                 </div>
               )}
               {selectedSale?.tax_enabled && (selectedSale?.tax_rate || 0) > 0 && (

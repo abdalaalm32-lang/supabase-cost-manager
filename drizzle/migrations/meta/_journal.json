@@ -64,6 +64,20 @@
       "when": 1796332340240,
       "tag": "0008_keep_production_ingredient_stock_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796524807741,
+      "tag": "0009_add_branch_pos_tax_service_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796524869953,
+      "tag": "0010_set_pos_tax_basis_independent_from_service",
+      "breakpoints": true
     }
   ]
 }

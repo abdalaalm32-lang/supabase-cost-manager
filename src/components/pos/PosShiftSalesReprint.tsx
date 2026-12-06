@@ -43,6 +43,7 @@ export const PosShiftSalesReprint: React.FC<Props> = ({ companyId, shiftId, bran
 
       const baseSelect = `
         id, invoice_number, date, total_amount, tax_amount, tax_rate, discount_amount,
+        service_amount, service_rate, tax_includes_service,
         order_type, payment_method, customer_name, customer_phone, customer_address,
         delivery_fee, notes, expected_delivery_time, branch_id, shift_id,
         pos_sale_items (id, quantity, unit_price, notes, pos_items (name))
@@ -92,8 +93,9 @@ export const PosShiftSalesReprint: React.FC<Props> = ({ companyId, shiftId, bran
     }));
     const total = Number(sale.total_amount || 0);
     const taxAmount = Number(sale.tax_amount || 0);
-    const discountAmount = Number(sale.discount_amount || 0);
-    const subtotal = total + discountAmount - taxAmount;
+    const discountAmount = Number(sale.discount_amount ?? 0);
+    const serviceAmount = Number(sale.service_amount ?? 0);
+    const subtotal = total + discountAmount - taxAmount - serviceAmount;
     const expectedReady = sale.expected_delivery_time
       ? format(new Date(sale.expected_delivery_time), "yyyy/MM/dd HH:mm")
       : undefined;
@@ -109,7 +111,9 @@ export const PosShiftSalesReprint: React.FC<Props> = ({ companyId, shiftId, bran
       subtotal,
       discountAmount,
       taxAmount,
-      taxRate: Number(sale.tax_rate || 0),
+      taxRate: Number(sale.tax_rate ?? 0),
+      serviceAmount,
+      serviceRate: Number(sale.service_rate ?? 0),
       total,
       orderType: sale.order_type,
       paymentMethod: sale.payment_method,

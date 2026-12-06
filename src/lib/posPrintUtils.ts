@@ -21,6 +21,8 @@ export interface CustomerReceiptData {
   discountLabel?: string;
   taxAmount: number;
   taxRate: number;
+  serviceAmount?: number;
+  serviceRate?: number;
   total: number;
   companyName?: string;
   notes?: string;
@@ -78,7 +80,7 @@ export const printViaIframe = (htmlContent: string) => {
 export const buildCustomerReceiptHTML = (data: CustomerReceiptData): string => {
   const {
     invoiceNumber, branchName, customerName, date, items,
-    subtotal, discountAmount, discountLabel, taxAmount, taxRate, total,
+    subtotal, discountAmount, discountLabel, taxAmount, taxRate, serviceAmount = 0, serviceRate = 0, total,
     companyName, notes, orderType, paymentMethod, deliveryFee,
     customerPhone, customerPhone2, customerAddress, expectedReadyTime,
     deliveryCompanyName,
@@ -114,7 +116,7 @@ export const buildCustomerReceiptHTML = (data: CustomerReceiptData): string => {
   @media print{@page{size:80mm auto;margin:0;}body{width:72mm;}}
 </style></head><body>
 <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:6px">
-  <div style="font-size:18px;font-weight:900;color:#000">${companyName || "CostControl"}</div>
+  <div style="font-size:18px;font-weight:900;color:#000">${companyName || "FOODEXA"}</div>
   ${branchName ? `<div style="font-size:13px;font-weight:700;color:#000">${branchName}</div>` : ""}
   <div style="font-size:13px;margin-top:3px;font-weight:700;color:#000">${date}</div>
   ${invoiceNumber && !(isTakeaway || isDelivery) ? `<div style="font-size:13px;font-weight:700;color:#000">فاتورة رقم: ${invoiceNumber}</div>` : ""}
@@ -140,6 +142,7 @@ ${bigOrderBadge}
 <div style="border-top:2px solid #000;padding-top:6px">
   <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#000"><span>الإجمالي الفرعي:</span><span>${subtotal.toFixed(2)}</span></div>
   ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#000"><span>خصم ${discountLabel || ""}:</span><span>- ${discountAmount.toFixed(2)}</span></div>` : ""}
+  ${serviceAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#000"><span>خدمة ${serviceRate}%:</span><span>${serviceAmount.toFixed(2)}</span></div>` : ""}
   ${taxAmount > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#000"><span>ضريبة ${taxRate}%:</span><span>${taxAmount.toFixed(2)}</span></div>` : ""}
   ${(deliveryFee ?? 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#000"><span>رسوم التوصيل:</span><span>${(deliveryFee ?? 0).toFixed(2)}</span></div>` : ""}
   <div style="display:flex;justify-content:space-between;font-weight:900;font-size:16px;border-top:2px solid #000;padding-top:5px;margin-top:5px;color:#000"><span>الإجمالي:</span><span>${(total + (deliveryFee ?? 0)).toFixed(2)} EGP</span></div>
@@ -147,7 +150,7 @@ ${bigOrderBadge}
 ${notes ? `<div style="border:2px solid #000;padding:6px;margin-top:6px;background:#eee"><div style="font-size:13px;color:#000;font-weight:700"><span style="font-weight:900">ملاحظات:</span> ${notes}</div></div>` : ""}
 <div style="text-align:center;margin-top:8px;border-top:2px solid #000;padding-top:6px">
   <div style="font-size:13px;font-weight:700;color:#000">شكراً لزيارتكم</div>
-  <div style="font-size:11px;color:#000;margin-top:3px;font-weight:700">CostControl POS System</div>
+  <div style="font-size:11px;color:#000;margin-top:3px;font-weight:700">FOODEXA ERP · نقطة البيع</div>
 </div>
 </body></html>`;
 };

@@ -147,7 +147,10 @@ export type Database = {
           id: string
           manager_id: string | null
           name: string
+          service_rate: number
           tables_count: number
+          tax_includes_service: boolean
+          tax_rate: number
         }
         ComputedFields: never
         Insert: {
@@ -159,7 +162,10 @@ export type Database = {
           id?: string
           manager_id?: string | null
           name: string
+          service_rate?: number
           tables_count?: number
+          tax_includes_service?: boolean
+          tax_rate?: number
         }
         Update: {
           active?: boolean
@@ -170,7 +176,10 @@ export type Database = {
           id?: string
           manager_id?: string | null
           name?: string
+          service_rate?: number
           tables_count?: number
+          tax_includes_service?: boolean
+          tax_rate?: number
         }
         Relationships: [
           {
@@ -1695,11 +1704,14 @@ export type Database = {
           notes: string | null
           order_type: string
           payment_method: string
+          service_amount: number
+          service_rate: number
           shift_id: string | null
           status: string
           table_number: string | null
           tax_amount: number
           tax_enabled: boolean
+          tax_includes_service: boolean
           tax_rate: number
           total_amount: number
         }
@@ -1730,11 +1742,14 @@ export type Database = {
           notes?: string | null
           order_type?: string
           payment_method?: string
+          service_amount?: number
+          service_rate?: number
           shift_id?: string | null
           status?: string
           table_number?: string | null
           tax_amount?: number
           tax_enabled?: boolean
+          tax_includes_service?: boolean
           tax_rate?: number
           total_amount?: number
         }
@@ -1764,11 +1779,14 @@ export type Database = {
           notes?: string | null
           order_type?: string
           payment_method?: string
+          service_amount?: number
+          service_rate?: number
           shift_id?: string | null
           status?: string
           table_number?: string | null
           tax_amount?: number
           tax_enabled?: boolean
+          tax_includes_service?: boolean
           tax_rate?: number
           total_amount?: number
         }

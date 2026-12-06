@@ -18,6 +18,8 @@ interface PosReceiptPrintProps {
   discountLabel?: string;
   taxAmount: number;
   taxRate: number;
+  serviceAmount?: number;
+  serviceRate?: number;
   total: number;
   companyName?: string;
   notes?: string;
@@ -30,13 +32,13 @@ interface PosReceiptPrintProps {
 }
 
 export const PosReceiptPrint = forwardRef<HTMLDivElement, PosReceiptPrintProps>(
-  ({ invoiceNumber, branchName, customerName, date, items, subtotal, discountAmount, discountLabel, taxAmount, taxRate, total, companyName, notes, orderType, paymentMethod, deliveryFee, customerPhone, customerPhone2, customerAddress }, ref) => {
+  ({ invoiceNumber, branchName, customerName, date, items, subtotal, discountAmount, discountLabel, taxAmount, taxRate, serviceAmount = 0, serviceRate = 0, total, companyName, notes, orderType, paymentMethod, deliveryFee, customerPhone, customerPhone2, customerAddress }, ref) => {
     return (
       <div ref={ref} style={{ position: "fixed", left: "-9999px", top: 0, background: "#fff", direction: "rtl" }}>
         <div style={{ width: "72mm", margin: "0 auto", padding: "4px 6px", color: "#000", fontFamily: "'Cairo', 'Tahoma', sans-serif", fontSize: "11px", lineHeight: "1.4" }}>
           {/* Header */}
           <div style={{ textAlign: "center", borderBottom: "1px dashed #000", paddingBottom: "6px", marginBottom: "6px" }}>
-            <div style={{ fontSize: "14px", fontWeight: "bold" }}>{companyName || "CostControl"}</div>
+            <div style={{ fontSize: "14px", fontWeight: "bold" }}>{companyName || "FOODEXA"}</div>
             {branchName && <div style={{ fontSize: "10px" }}>{branchName}</div>}
             <div style={{ fontSize: "10px", marginTop: "3px" }}>{date}</div>
             {invoiceNumber && <div style={{ fontSize: "10px" }}>فاتورة رقم: {invoiceNumber}</div>}
@@ -88,6 +90,12 @@ export const PosReceiptPrint = forwardRef<HTMLDivElement, PosReceiptPrintProps>(
                 <span>- {discountAmount.toFixed(2)}</span>
               </div>
             )}
+            {serviceAmount > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px" }}>
+                <span>خدمة {serviceRate}%:</span>
+                <span>{serviceAmount.toFixed(2)}</span>
+              </div>
+            )}
             {taxAmount > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px" }}>
                 <span>ضريبة {taxRate}%:</span>
@@ -116,7 +124,7 @@ export const PosReceiptPrint = forwardRef<HTMLDivElement, PosReceiptPrintProps>(
           {/* Footer */}
           <div style={{ textAlign: "center", marginTop: "8px", borderTop: "1px dashed #000", paddingTop: "6px" }}>
             <div style={{ fontSize: "10px" }}>شكراً لزيارتكم</div>
-            <div style={{ fontSize: "9px", color: "#666", marginTop: "3px" }}>CostControl POS System</div>
+            <div style={{ fontSize: "9px", color: "#666", marginTop: "3px" }}>FOODEXA ERP · نقطة البيع</div>
           </div>
         </div>
       </div>

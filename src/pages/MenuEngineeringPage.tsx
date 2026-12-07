@@ -791,7 +791,7 @@ export const MenuEngineeringPage: React.FC = () => {
     body { font-family: 'CairoLocal', 'AmiriLocal', sans-serif; direction: rtl; padding: 10px; color: #000; background: #fff; }
     @media print { @page { size: landscape; margin: 5mm; } body { padding: 0; } }
     .header { text-align: center; margin-bottom: 8px; border-bottom: 1px solid #000; padding-bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .logo { width: 50px; height: 50px; object-fit: contain; }
+    .logo { width:190px; height:56px; object-fit: contain; }
     .header h1 { font-size: 14px; font-weight: bold; margin-bottom: 1px; }
     .header p { font-size: 9px; color: #000; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -1325,7 +1325,7 @@ export const MenuEngineeringPage: React.FC = () => {
     body { font-family: 'CairoLocal', sans-serif; direction: rtl; padding: 15px; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @media print { @page { size: A4 portrait; margin: 10mm; } body { padding: 0; } }
     .header { text-align: center; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-    .logo { width: 55px; height: 55px; object-fit: contain; }
+    .logo { width:190px; height:56px; object-fit: contain; }
     .header h1 { font-size: 15px; font-weight: bold; margin-bottom: 2px; }
     .header p { font-size: 10px; color: #000; }
     .meta { text-align:center; font-size:10px; border:1px solid #000; padding:5px 8px; margin-bottom:12px; font-weight:bold; }

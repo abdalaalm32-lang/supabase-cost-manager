@@ -1104,7 +1104,7 @@ export const MenuAnalysisPage: React.FC = () => {
       @media print { @page { size:landscape; margin:8mm; } body { padding:0; } }
       .header { text-align:center; margin-bottom:10px; border-bottom:2px solid #000; padding-bottom:10px; }
       .header-top { display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:6px; }
-      .logo { width:60px; height:60px; object-fit:contain; }
+      .logo { width:190px; height:56px; object-fit:contain; }
       .header h1 { font-size:16px; font-weight:bold; margin:0; }
       .header .company-name { font-size:18px; font-weight:bold; margin-bottom:2px; }
       .header .sub-info { font-size:10px; color:#555; }
@@ -1186,7 +1186,7 @@ export const MenuAnalysisPage: React.FC = () => {
       @media print { @page { size:A4 portrait; margin:10mm; } body { padding:0; } }
       .header { text-align:center; border-bottom:2px solid #000; padding-bottom:12px; margin-bottom:15px; }
       .header-top { display:flex; align-items:center; justify-content:center; gap:14px; }
-      .logo { width:70px; height:70px; object-fit:contain; }
+      .logo { width:190px; height:56px; object-fit:contain; }
       .company-name { font-size:18px; font-weight:bold; }
       .item-title { font-size:16px; font-weight:bold; margin-top:4px; }
       .item-code { font-size:11px; color:#555; }

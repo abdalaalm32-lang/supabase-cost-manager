@@ -961,7 +961,7 @@ export const CostAnalysisPage: React.FC = () => {
     body { font-family:'CairoLocal','AmiriLocal',sans-serif; direction:rtl; padding:15px; color:#000; background:#fff; }
     @media print { @page { size:landscape; margin:8mm; } body { padding:0; } }
     .header { text-align:center; margin-bottom:12px; border-bottom:1px solid #000; padding-bottom:8px; display:flex; align-items:center; justify-content:center; gap:10px; }
-    .logo { width:70px; height:70px; object-fit:contain; }
+    .logo { width:190px; height:56px; object-fit:contain; }
     .header h1 { font-size:16px; font-weight:bold; margin-bottom:2px; }
     .header p { font-size:10px; color:#333; }
     .filter-info { text-align:center; font-size:10px; color:#333; margin-bottom:8px; }

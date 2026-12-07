@@ -7,7 +7,7 @@ import {
   Facebook, Instagram, MessageCircle,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { FOODEXA_FULL_LOGO } from "@/lib/brand";
+import { FOODEXA_DARK_HORIZONTAL_LOGO, FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 import shotDashboard from "@/assets/home-shots/dashboard.png";
 import shotCost from "@/assets/home-shots/cost-analysis.png";
 import shotVariance from "@/assets/home-shots/variance-analysis.png";
@@ -40,7 +40,7 @@ const NavBar: React.FC = () => (
   <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
       <Link to="/" className="flex items-center gap-3">
-        <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
+        <img src={FOODEXA_LIGHT_HORIZONTAL_LOGO} alt="FOODEXA" className="h-12 w-auto object-contain mix-blend-multiply" />
       </Link>
       <nav className="hidden md:flex items-center gap-8 text-sm font-bold text-slate-700">
         <a href="#features" className="hover:text-emerald-600 transition-colors">المميزات</a>
@@ -392,7 +392,7 @@ const Footer: React.FC = () => (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid md:grid-cols-4 gap-8">
       <div>
         <div className="flex items-center gap-3 mb-4">
-          <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
+          <img src={FOODEXA_DARK_HORIZONTAL_LOGO} alt="FOODEXA" className="h-14 w-auto rounded-lg object-contain" />
         </div>
         <p className="text-sm text-slate-400 leading-relaxed mb-4">نظام متكامل لإدارة تكاليف المطاعم والكافيهات متعددة الفروع.</p>
         <div className="flex items-center gap-3">

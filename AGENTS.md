@@ -25,3 +25,6 @@
 - Cancel branch receivables in `branch_receivable_cancellations`, never delete transfers or payments; exclude cancelled invoices from debt allocation and retain linked payments without reallocating them so inventory and receipts remain intact.
 - Price production ingredients with the selected site's WAC via `useBranchCosts` (fallback global) while editable; completed records keep stored costs, so production matches Inventory Balances.
 - Save production records, ingredients, and output WAC atomically through `save_production_with_costs`; plan incoming/replaced contributions in `productionCostUpdates.ts` from the current location-wide ledger for save/archive/restore, so edits cannot leave stale costs or count output twice.
+
+- Bundle brand logos as repo files via `src/lib/brand.ts` (and `public/logo.png` for print HTML), never CDN asset pointers, because the app is also deployed to external hosting where `/__l5e` URLs do not resolve.
+- Resolve the POS service rate with `resolvePosServiceRate` in `posInvoiceCharges.ts` so service applies to dine-in invoices only on every sale path.

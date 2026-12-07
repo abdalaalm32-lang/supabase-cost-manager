@@ -25,7 +25,7 @@ import {
   ChefHat, CheckCircle2, Clock, MapPin, Phone, PlayCircle
 , Smartphone } from "lucide-react";
 import { printCustomerReceipt, printKitchenReceipt, printViaIframe } from "@/lib/posPrintUtils";
-import { calculatePosInvoiceCharges } from "@/lib/posInvoiceCharges";
+import { calculatePosInvoiceCharges, resolvePosServiceRate } from "@/lib/posInvoiceCharges";
 import { PosHeldInvoices } from "@/components/pos/PosHeldInvoices";
 
 import { PosShiftManager } from "@/components/pos/PosShiftManager";
@@ -117,6 +117,7 @@ export const PosScreenPage: React.FC = () => {
   
   const [receiptData, setReceiptData] = useState<any>(null);
   const [orderType, setOrderType] = useState<string>(saved?.orderType || "صالة");
+  const [storedOrderType, setStoredOrderType] = useState<string | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<string>(saved?.paymentMethod || "كاش");
 
   // Delivery orders notification
@@ -326,6 +327,7 @@ export const PosScreenPage: React.FC = () => {
       setStoredServiceRate(Number((sale as any).service_rate ?? 0));
       setStoredTaxIncludesService((sale as any).tax_includes_service ?? false);
       setOrderType((sale as any).order_type || "صالة");
+      setStoredOrderType((sale as any).order_type || "صالة");
       setPaymentMethod((sale as any).payment_method || "كاش");
       setTableNumber((sale as any).table_number || "");
       setEditingDeliveryCompanyName((sale as any).delivery_companies?.name || "");
@@ -547,7 +549,13 @@ export const PosScreenPage: React.FC = () => {
   const selectedBranch = branches?.find((branch) => branch.id === branchId);
   const taxRate = editingSaleId ? storedTaxRate : Number(selectedBranch?.tax_rate ?? 0);
   const taxEnabled = editingSaleId ? storedTaxEnabled : taxRate > 0;
-  const serviceRate = editingSaleId ? storedServiceRate : Number(selectedBranch?.service_rate ?? 0);
+  const serviceRate = resolvePosServiceRate({
+    orderType,
+    branchRate: Number(selectedBranch?.service_rate ?? 0),
+    editing: !!editingSaleId,
+    storedRate: storedServiceRate,
+    storedOrderType,
+  });
   const taxIncludesService = editingSaleId ? storedTaxIncludesService : (selectedBranch?.tax_includes_service ?? false);
   const { serviceAmount, taxAmount, total } = calculatePosInvoiceCharges({
     subtotal,
@@ -567,6 +575,7 @@ export const PosScreenPage: React.FC = () => {
     setStoredServiceRate(Number((sale as any).service_rate ?? 0));
     setStoredTaxIncludesService((sale as any).tax_includes_service ?? false);
     setOrderType(sale.order_type || "صالة");
+    setStoredOrderType(sale.order_type || "صالة");
     setPaymentMethod(sale.payment_method || "كاش");
     setTableNumber((sale as any).table_number || "");
     setEditingDeliveryCompanyName((sale as any).delivery_companies?.name || "");
@@ -1100,7 +1109,7 @@ export const PosScreenPage: React.FC = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-lg bg-background/60 px-2.5 py-1.5 flex items-center justify-between">
                       <span className="text-[10px] text-muted-foreground">الخدمة</span>
-                      <span className="text-xs font-black text-foreground">{serviceRate}%</span>
+                      <span className="text-xs font-black text-foreground">{orderType === "صالة" ? `${serviceRate}%` : "للصالة فقط"}</span>
                     </div>
                     <div className="rounded-lg bg-background/60 px-2.5 py-1.5 flex items-center justify-between">
                       <span className="text-[10px] text-muted-foreground">الضريبة</span>

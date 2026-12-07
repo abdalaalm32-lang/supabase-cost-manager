@@ -258,7 +258,7 @@ export async function exportToPDF({ title, filename, columns, data, headerGroups
 
   if (logoImg) {
     try {
-      doc.addImage(logoImg, "PNG", pageWidth - 38, 5, 30, 10);
+      doc.addImage(logoImg, "JPEG", pageWidth - 48, 4, 40, 11.6);
     } catch {
       // skip logo drawing if image format fails
     }

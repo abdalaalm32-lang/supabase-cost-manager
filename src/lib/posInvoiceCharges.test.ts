@@ -46,3 +46,19 @@ describe("calculatePosInvoiceCharges", () => {
     expect(result.total).toBe(220);
   });
 });
+
+import { resolvePosServiceRate } from "./posInvoiceCharges";
+
+describe("resolvePosServiceRate", () => {
+  it("applies the branch service rate to dine-in only", () => {
+    expect(resolvePosServiceRate({ orderType: "صالة", branchRate: 12 })).toBe(12);
+    expect(resolvePosServiceRate({ orderType: "تيك أواي", branchRate: 12 })).toBe(0);
+    expect(resolvePosServiceRate({ orderType: "دليفري", branchRate: 12 })).toBe(0);
+  });
+
+  it("keeps the stored rate when editing a dine-in invoice and drops it when switched away", () => {
+    expect(resolvePosServiceRate({ orderType: "صالة", branchRate: 12, editing: true, storedRate: 10, storedOrderType: "صالة" })).toBe(10);
+    expect(resolvePosServiceRate({ orderType: "دليفري", branchRate: 12, editing: true, storedRate: 10, storedOrderType: "صالة" })).toBe(0);
+    expect(resolvePosServiceRate({ orderType: "صالة", branchRate: 12, editing: true, storedRate: 0, storedOrderType: "دليفري" })).toBe(12);
+  });
+});

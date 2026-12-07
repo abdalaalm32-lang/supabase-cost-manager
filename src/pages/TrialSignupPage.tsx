@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2, Loader2, MessageCircle } from "lucide-react";
-import { FOODEXA_FULL_LOGO } from "@/lib/brand";
+import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 
 const BRAND_BLUE = "hsl(220, 70%, 20%)";
 const BRAND_GREEN = "hsl(160, 65%, 40%)";
@@ -125,7 +125,7 @@ export const TrialSignupPage: React.FC = () => {
       <header className="border-b border-slate-200 bg-white/80 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
-            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="h-12 w-auto rounded-lg object-contain" />
+            <img src={FOODEXA_LIGHT_HORIZONTAL_LOGO} alt="FOODEXA" className="h-12 w-auto object-contain mix-blend-multiply" />
           </Link>
           <Link to="/login" className="text-sm font-bold text-slate-700 hover:text-emerald-700">
             لديك حساب؟ سجل الدخول

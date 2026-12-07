@@ -187,7 +187,7 @@ export const BranchReceivablesPage: React.FC = () => {
         *{box-sizing:border-box}body{font-family:CairoLocal,sans-serif;direction:rtl;padding:18px;color:#000;background:#fff;font-size:11px}
         @media print{@page{size:landscape;margin:9mm}body{padding:0}}
         .header{display:flex;align-items:center;justify-content:center;gap:14px;text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:12px}
-        .header img{width:58px;height:58px;object-fit:contain}.header h1{font-size:20px;margin:0 0 4px}.meta{color:#444;font-size:10px}
+        .header img{width:190px; height:56px;object-fit:contain}.header h1{font-size:20px;margin:0 0 4px}.meta{color:#444;font-size:10px}
         .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}.kpi{border:1px solid #777;padding:8px;text-align:center}.kpi b{display:block;font-size:15px;margin-top:3px}
         h2{font-size:14px;margin:14px 0 6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:5px;text-align:center}th{background:#eee}tfoot td{font-weight:bold;background:#f5f5f5}
         .footer{text-align:center;border-top:1px solid #333;margin-top:14px;padding-top:6px;font-size:9px}

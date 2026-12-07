@@ -102,7 +102,7 @@ export const buildOfferPrintHTML = (d: OfferPrintData): string => {
     body { font-family:'CairoLocal',sans-serif; direction:rtl; padding:20px; color:#000; background:#fff; font-size:11px; }
     @media print { @page { size:A4; margin:10mm; } body { padding:0; } }
     .header { text-align:center; margin-bottom:12px; border-bottom:2px solid #000; padding-bottom:8px; display:flex; align-items:center; justify-content:center; gap:10px; }
-    .logo { width:70px; height:70px; object-fit:contain; }
+    .logo { width:190px; height:56px; object-fit:contain; }
     .header h1 { font-size:18px; font-weight:bold; font-family:'AmiriBold','CairoLocal',sans-serif; }
     .header p { font-size:10px; }
     .info-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px; border:1px solid #000; padding:8px; }

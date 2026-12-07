@@ -528,7 +528,7 @@ export const PeriodComparisonDialog: React.FC<Props> = ({ open, onOpenChange, pe
   body{font-family:'CairoLocal',sans-serif;direction:rtl;padding:15px;color:#000;background:#fff;font-size:11px;}
   @media print{@page{size:A4 landscape;margin:8mm;}body{padding:0;}}
   .header{display:flex;align-items:center;justify-content:center;gap:10px;border-bottom:1px solid #000;padding-bottom:8px;margin-bottom:10px;}
-  .header img{width:60px;height:60px;object-fit:contain;}
+  .header img{width:190px; height:56px;object-fit:contain;}
   .header h1{font-size:16px;}.header p{font-size:10px;}
   h2{font-size:13px;margin:12px 0 6px;border-bottom:1px solid #999;padding-bottom:3px;}
   table{width:100%;border-collapse:collapse;margin-bottom:8px;}

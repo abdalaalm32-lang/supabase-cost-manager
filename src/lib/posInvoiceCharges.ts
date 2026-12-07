@@ -32,3 +32,26 @@ export const calculatePosInvoiceCharges = ({
     total: afterDiscount + serviceAmount + taxAmount,
   };
 };
+
+export const POS_DINE_IN_ORDER_TYPE = "صالة";
+
+/** Service charge applies to dine-in (صالة) invoices only; takeaway and delivery never carry it. */
+export const resolvePosServiceRate = ({
+  orderType,
+  branchRate,
+  editing = false,
+  storedRate = 0,
+  storedOrderType,
+}: {
+  orderType: string;
+  branchRate: number;
+  editing?: boolean;
+  storedRate?: number;
+  storedOrderType?: string;
+}): number => {
+  if (orderType !== POS_DINE_IN_ORDER_TYPE) return 0;
+  if (!editing) return branchRate;
+  // An invoice saved as takeaway/delivery had no service; switching it to dine-in uses the branch rate.
+  if (storedOrderType !== undefined && storedOrderType !== POS_DINE_IN_ORDER_TYPE) return branchRate;
+  return storedRate;
+};

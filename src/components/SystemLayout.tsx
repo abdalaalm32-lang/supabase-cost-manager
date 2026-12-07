@@ -6,7 +6,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import loginBg from "@/assets/login-bg.jpg";
-import { FOODEXA_DARK_HORIZONTAL_LOGO } from "@/lib/brand";
+import { FOODEXA_DARK_HORIZONTAL_LOGO, FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
 import {
   LayoutDashboard, Package, ChefHat, ShoppingCart, Calculator,
   FileText, Settings, LogOut, Menu,
@@ -315,7 +315,7 @@ export const SystemLayout: React.FC<SystemLayoutProps> = ({
           <div className="flex items-center justify-between">
             {!isSidebarCollapsed && (
               <div className="flex-1 min-w-0">
-                <img src={FOODEXA_DARK_HORIZONTAL_LOGO} alt="FOODEXA" className="h-12 w-full rounded-lg object-contain" />
+                <img src={theme === "dark" ? FOODEXA_DARK_HORIZONTAL_LOGO : FOODEXA_LIGHT_HORIZONTAL_LOGO} alt="FOODEXA" className={`h-14 w-full rounded-lg object-contain ${theme === "dark" ? "" : "mix-blend-multiply"}`} />
                 <div className="min-w-0 px-1 pt-1">
                   <p className="text-[10px] text-sidebar-foreground/60 truncate">{resolvedCompanyName}</p>
                   {companyCode && (

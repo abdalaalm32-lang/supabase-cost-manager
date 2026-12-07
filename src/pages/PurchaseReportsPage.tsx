@@ -495,7 +495,7 @@ export const PurchaseReportsPage: React.FC = () => {
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Cairo','Amiri',sans-serif; padding: 12px; background: #fff; color: #000; direction: rtl; }
   .header { display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 1px solid #000; padding-bottom: 8px; margin-bottom: 8px; }
-  .header img { width: 60px; height: 60px; object-fit: contain; }
+  .header img { width:190px; height:56px; object-fit: contain; }
   .header h1 { font-size: 16px; }
   .header p { font-size: 10px; }
   .filters { text-align: center; font-size: 10px; font-weight: bold; border: 1px solid #000; padding: 5px 8px; margin-bottom: 10px; }

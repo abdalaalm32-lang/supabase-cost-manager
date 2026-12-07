@@ -203,7 +203,7 @@ export const CostAdjustmentPage: React.FC = () => {
     body { font-family: 'CairoLocal', 'AmiriLocal', sans-serif; direction: rtl; padding: 20px; color: #000; background: #fff; }
     @media print { @page { size: A4; margin: 8mm; } body { padding: 0; } table { font-size: 9px !important; } th, td { padding: 3px 4px !important; word-break: break-word; } }
     .header { text-align: center; margin-bottom: 15px; border-bottom: 1px solid #000; padding-bottom: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; }
-    .logo { width: 80px; height: 80px; object-fit: contain; flex-shrink: 0; }
+    .logo { width:190px; height:56px; object-fit: contain; flex-shrink: 0; }
     .header h1 { font-size: 18px; font-weight: bold; margin-bottom: 2px; }
     .header p { font-size: 11px; color: #000; }
     table { width: 100%; border-collapse: collapse; }

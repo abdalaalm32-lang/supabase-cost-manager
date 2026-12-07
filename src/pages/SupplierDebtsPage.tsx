@@ -306,7 +306,7 @@ export const SupplierDebtsPage: React.FC = () => {
       body{font-family:'CairoLocal',sans-serif;direction:rtl;padding:20px;color:#000;}
       @media print{@page{size:landscape;margin:10mm;}}
       .header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px;display:flex;align-items:center;justify-content:center;gap:15px;}
-      .header img{width:60px;height:60px;object-fit:contain;}
+      .header img{width:190px; height:56px;object-fit:contain;}
       h1{font-size:18px;font-weight:bold;}
       table{width:100%;border-collapse:collapse;font-size:11px;}
       th,td{border:1px solid #000;padding:5px 6px;text-align:center;}
@@ -433,7 +433,7 @@ export const SupplierDebtsPage: React.FC = () => {
       body{font-family:'CairoLocal',sans-serif;direction:rtl;padding:20px;color:#000;}
       @media print{@page{size:portrait;margin:10mm;}}
       .header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:15px;}
-      .header img{width:60px;height:60px;object-fit:contain;}
+      .header img{width:190px; height:56px;object-fit:contain;}
       h1{font-size:18px;font-weight:bold;} h2{font-size:13px;margin:14px 0 6px;}
       .info{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;font-size:11px;}
       .info div{border:1px solid #000;padding:6px;text-align:center;} .info b{display:block;font-size:13px;margin-top:2px;}

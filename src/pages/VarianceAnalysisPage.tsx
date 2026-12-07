@@ -1347,7 +1347,7 @@ export const VarianceAnalysisPage: React.FC = () => {
     body { font-family: 'CairoLocal', 'AmiriLocal', sans-serif; direction: rtl; padding: 12px; color: #000; background: #fff; }
     @media print { @page { size: A4 landscape; margin: 6mm; } body { padding: 0; } }
     .header { display: flex; align-items: center; justify-content: center; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px; }
-    .header img { width: 60px; height: 60px; object-fit: contain; }
+    .header img { width:190px; height:56px; object-fit: contain; }
     .header h1 { font-size: 16px; }
     .header p { font-size: 10px; }
     .filters { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; border: 1px solid #000; padding: 5px 8px; font-size: 10px; margin-bottom: 8px; }

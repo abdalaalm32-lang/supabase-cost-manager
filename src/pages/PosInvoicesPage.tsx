@@ -298,7 +298,7 @@ export const PosInvoicesPage: React.FC = () => {
     body { font-family:'CairoLocal','AmiriLocal',sans-serif; direction:rtl; padding:25px; color:#000; background:#fff; }
     @media print { @page { size:auto; margin:10mm; } body { padding:0; } }
     .header { text-align:center; margin-bottom:20px; border-bottom:2px solid #000; padding-bottom:15px; }
-    .logo { width:70px; height:70px; object-fit:contain; margin:0 auto 8px; display:block; }
+    .logo { width:190px; height:56px; object-fit:contain; margin:0 auto 8px; display:block; }
     .header h1 { font-size:20px; font-weight:bold; margin-bottom:4px; }
     .header p { font-size:11px; color:#333; }
     .info-row { display:flex; justify-content:space-between; margin-bottom:15px; padding:10px; border:1px solid #ddd; border-radius:6px; background:#f9f9f9; }

@@ -403,7 +403,7 @@ export const LoginPage: React.FC = () => {
         <div className="relative w-full flex flex-col justify-between p-12 xl:p-16 z-10">
           {/* top brand */}
           <div className="flex items-center gap-3">
-            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="w-44 h-auto rounded-xl object-contain drop-shadow-2xl" />
+            <img src={FOODEXA_FULL_LOGO} alt="FOODEXA" className="w-56 h-auto rounded-xl object-contain drop-shadow-2xl" />
           </div>
 
           {/* slide content */}

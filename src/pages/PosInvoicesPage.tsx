@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { calculatePosInvoiceCharges } from "@/lib/posInvoiceCharges";
+import { getPosSaleDateKey } from "@/lib/posSaleDate";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -27,18 +28,8 @@ import { ExportButtons } from "@/components/ExportButtons";
 
 type FilterStatus = "الكل" | "مكتمل" | "مؤرشف";
 
-const getSaleDateKey = (sale: any) => {
-  const raw = sale?.date ?? sale?.created_at;
-  if (!raw) return "";
-  if (typeof raw === "string") {
-    const dateMatch = raw.match(/^\d{4}-\d{2}-\d{2}/);
-    if (dateMatch) return dateMatch[0];
-  }
-  return format(new Date(raw), "yyyy-MM-dd");
-};
-
 const formatSaleDate = (sale: any) => {
-  const key = getSaleDateKey(sale);
+  const key = getPosSaleDateKey(sale);
   return key ? key.replace(/-/g, "/") : "—";
 };
 
@@ -151,7 +142,7 @@ export const PosInvoicesPage: React.FC = () => {
     const toKey = dateTo ? format(dateTo, "yyyy-MM-dd") : undefined;
     if (fromKey || toKey) {
       result = result.filter((s: any) => {
-        const saleDate = getSaleDateKey(s);
+        const saleDate = getPosSaleDateKey(s);
         if (!saleDate) return false;
         if (fromKey && saleDate < fromKey) return false;
         if (toKey && saleDate > toKey) return false;
@@ -551,7 +542,7 @@ export const PosInvoicesPage: React.FC = () => {
                 <div>
                   <p className="text-xs text-muted-foreground">تاريخ العملية</p>
                   <p className="font-bold text-foreground text-sm">
-                    {selectedSale ? format(new Date(selectedSale.date), "yyyy/MM/dd") : ""}
+                    {selectedSale ? formatSaleDate(selectedSale) : ""}
                   </p>
                 </div>
               </div>

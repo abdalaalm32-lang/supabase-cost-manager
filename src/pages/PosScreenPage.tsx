@@ -26,6 +26,7 @@ import {
 , Smartphone } from "lucide-react";
 import { printCustomerReceipt, printKitchenReceipt, printViaIframe } from "@/lib/posPrintUtils";
 import { calculatePosInvoiceCharges, resolvePosServiceRate } from "@/lib/posInvoiceCharges";
+import { parsePosSaleDate } from "@/lib/posSaleDate";
 import { PosHeldInvoices } from "@/components/pos/PosHeldInvoices";
 
 import { PosShiftManager } from "@/components/pos/PosShiftManager";
@@ -97,7 +98,7 @@ export const PosScreenPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [cart, setCart] = useState<CartItem[]>(saved?.cart || []);
   const [branchId, setBranchId] = useState<string>(saved?.branchId || "");
-  const [saleDate, setSaleDate] = useState<Date>(saved?.saleDate ? new Date(saved.saleDate) : new Date());
+  const [saleDate, setSaleDate] = useState<Date>(saved?.saleDate ? parsePosSaleDate(saved.saleDate) : new Date());
   const [storedTaxEnabled, setStoredTaxEnabled] = useState<boolean>(saved?.editingSaleId ? (saved?.storedTaxEnabled ?? saved?.taxEnabled ?? false) : false);
   const [storedTaxRate, setStoredTaxRate] = useState<number>(saved?.editingSaleId ? Number(saved?.storedTaxRate ?? saved?.taxRate ?? 0) : 0);
   const [storedServiceRate, setStoredServiceRate] = useState<number>(saved?.editingSaleId ? Number(saved?.storedServiceRate ?? 0) : 0);
@@ -321,7 +322,7 @@ export const PosScreenPage: React.FC = () => {
 
       setEditingSaleId(saleId);
       setBranchId(sale.branch_id || "");
-      // date is always today
+      setSaleDate(parsePosSaleDate(sale.date));
       setStoredTaxEnabled(sale.tax_enabled);
       setStoredTaxRate(Number(sale.tax_rate ?? 0));
       setStoredServiceRate(Number((sale as any).service_rate ?? 0));
@@ -569,7 +570,7 @@ export const PosScreenPage: React.FC = () => {
   const handleResumeHeld = (sale: any, saleItems: any[]) => {
     setEditingSaleId(sale.id);
     setBranchId(sale.branch_id || "");
-    // date is always today
+    setSaleDate(parsePosSaleDate(sale.date));
     setStoredTaxEnabled(sale.tax_enabled);
     setStoredTaxRate(Number(sale.tax_rate ?? 0));
     setStoredServiceRate(Number((sale as any).service_rate ?? 0));

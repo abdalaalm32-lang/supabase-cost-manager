@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import { getStocktakeBaselineCutoff } from "@/lib/stocktakeBaselineCutoff";
 
 /**
  * Calculates per-location stock for a specific branch or warehouse
@@ -179,6 +180,7 @@ export function useLocationStock(
 
     // Cutoff (asOfDate end-of-day) used for both stocktake selection AND filtering subsequent movements
     const cutoff = asOfDate ? `${asOfDate}T23:59:59.999Z` : null;
+    const baselineCutoff = getStocktakeBaselineCutoff(asOfDate);
     const inDate = (rec: any): boolean => {
       if (!cutoff) return true;
       const d = (rec?.date as string) || (rec?.created_at as string) || "";
@@ -211,7 +213,8 @@ export function useLocationStock(
       // so it must still be used as the baseline when viewing a specific department.
       if (departmentId && st.department_id && st.department_id !== departmentId) continue;
       const stDate = normalizeStocktakeDate((st.date as string) || (st.created_at as string) || "");
-      if (cutoff && stDate && stDate > cutoff) continue;
+      // Current balance ignores stocktakes dated after today (see getStocktakeBaselineCutoff).
+      if (stDate && stDate > baselineCutoff) continue;
       for (const si of (st.stocktake_items || [])) {
         if (!si.stock_item_id) continue;
         const existing = baseline.get(si.stock_item_id);

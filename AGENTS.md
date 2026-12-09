@@ -29,3 +29,4 @@
 - Bundle brand logos as repo files via `src/lib/brand.ts` (and `public/logo.png` for print HTML), never CDN asset pointers, because the app is also deployed to external hosting where `/__l5e` URLs do not resolve.
 - Resolve the POS service rate with `resolvePosServiceRate` in `posInvoiceCharges.ts` so service applies to dine-in invoices only on every sale path.
 - Resolve POS invoice calendar days through `posSaleDate.ts` in the local timezone used by the date picker, never by slicing UTC timestamps; restore stored dates for held/archived invoices so reopening cannot replace the chosen day.
+- Pick the stocktake baseline for location balances with `getStocktakeBaselineCutoff` (today when no as-of date), so a future-dated stocktake cannot freeze the current balance and hide later movements.

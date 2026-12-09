@@ -78,6 +78,13 @@
       "when": 1796524869953,
       "tag": "0010_set_pos_tax_basis_independent_from_service",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796800337997,
+      "tag": "0011_exclude_future_global_stocktakes",
+      "breakpoints": true
     }
   ]
 }

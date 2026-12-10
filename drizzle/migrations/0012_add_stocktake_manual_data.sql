@@ -1,0 +1,1 @@
+ALTER TABLE public.stocktakes ADD COLUMN IF NOT EXISTS manual_data jsonb;

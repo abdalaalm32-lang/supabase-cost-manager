@@ -3258,6 +3258,7 @@ export type Database = {
           department_id: string | null
           id: string
           is_edited: boolean
+          manual_data: Json | null
           notes: string | null
           record_number: string | null
           status: string
@@ -3275,6 +3276,7 @@ export type Database = {
           department_id?: string | null
           id?: string
           is_edited?: boolean
+          manual_data?: Json | null
           notes?: string | null
           record_number?: string | null
           status?: string
@@ -3291,6 +3293,7 @@ export type Database = {
           department_id?: string | null
           id?: string
           is_edited?: boolean
+          manual_data?: Json | null
           notes?: string | null
           record_number?: string | null
           status?: string

@@ -34,6 +34,7 @@ import { stocktakeUnitCost } from "@/lib/stocktakeValuation";
 import { openPrintDocument, stocktakePrintDocument } from "@/lib/transactionPrint";
 import { Printer } from "lucide-react";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import { manualBookQty, manualSalesConsumption, type ManualSale, type ManualStocktakeData } from "@/lib/instantStocktakeManual";
 
 export const StocktakeDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -59,6 +60,13 @@ export const StocktakeDetailPage: React.FC = () => {
   const [pickerSearch, setPickerSearch] = useState("");
   const [itemsSearch, setItemsSearch] = useState("");
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+  // Manual closing method (instant stock check only)
+  const [manualMethod, setManualMethod] = useState(false);
+  const [manualSales, setManualSales] = useState<ManualSale[]>([]);
+  const [manualRows, setManualRows] = useState<Record<string, { opening: string; incoming: string }>>({});
+  const [saleItemId, setSaleItemId] = useState("");
+  const [saleQty, setSaleQty] = useState("");
+  const [saleSearch, setSaleSearch] = useState("");
 
   // Editable header fields (used in edit mode for archived stocktakes)
   const [editDate, setEditDate] = useState<Date | undefined>(undefined);
@@ -81,6 +89,12 @@ export const StocktakeDetailPage: React.FC = () => {
   React.useEffect(() => {
     if (stocktake && !notesLoaded) {
       setNotes(stocktake.notes || "");
+      const saved = (stocktake as any).manual_data as ManualStocktakeData | null;
+      if (saved?.method === "manual") {
+        setManualMethod(true);
+        setManualSales(saved.sales ?? []);
+        setManualRows(Object.fromEntries(Object.entries(saved.items ?? {}).map(([k, v]) => [k, { opening: String(v.opening ?? 0), incoming: String(v.incoming ?? 0) }])));
+      }
       setNotesLoaded(true);
     }
   }, [stocktake, notesLoaded]);
@@ -258,6 +272,50 @@ export const StocktakeDetailPage: React.FC = () => {
   const { getCost: getSiteCost, costMap, isLoading: costsLoading, isReady: costsReady } = useBranchCosts(costLocationId);
   const getItemCost = (item: any) => stocktakeUnitCost(item.avg_cost, costMap.get(item.stock_item_id), allStockItems.find(s => s.id === item.stock_item_id)?.avg_cost, isEditable);
   const currentValuation = stocktakeItems.reduce((sum, item) => sum + Number(item.counted_qty) * getSiteCost(item.stock_item_id, allStockItems.find(s => s.id === item.stock_item_id)?.avg_cost), 0);
+  const isInstant = stocktake?.type === "فحص مخزون فوري";
+  const manual = isInstant && manualMethod;
+  const showBook = stocktakeLocationType === "warehouse" || isInstant;
+  const { data: posItems = [] } = useQuery({
+    queryKey: ["instant-manual-pos-items", companyId],
+    enabled: !!companyId && isInstant,
+    queryFn: () => fetchAllRows((from, to) => supabase.from("pos_items").select("id, name, code, branch_id").eq("company_id", companyId!).order("name").order("id").range(from, to)),
+  });
+  const { data: manualRecipes = [] } = useQuery({
+    queryKey: ["instant-manual-recipes", companyId],
+    enabled: !!companyId && isInstant,
+    queryFn: () => fetchAllRows((from, to) => supabase.from("recipes").select("id, menu_item_id, recipe_ingredients(stock_item_id, qty)").eq("company_id", companyId!).order("id").range(from, to)),
+  });
+  const branchPosItems = useMemo(() => {
+    const list = stocktake?.branch_id ? posItems.filter((p: any) => p.branch_id === stocktake.branch_id) : posItems;
+    const q = saleSearch.trim().toLowerCase();
+    return (q ? list.filter((p: any) => (p.name || "").toLowerCase().includes(q) || (p.code || "").toLowerCase().includes(q)) : list).slice(0, 200);
+  }, [posItems, stocktake, saleSearch]);
+  const recipeProductIds = useMemo(() => new Set(manualRecipes.map((r: any) => r.menu_item_id)), [manualRecipes]);
+  const manualConsumption = useMemo(() => {
+    const factors = new Map<string, number>(allStockItems.map((s: any) => [s.id, Number(s.conversion_factor) || 1]));
+    return manualSalesConsumption(manualSales, manualRecipes as any, factors);
+  }, [manualSales, manualRecipes, allStockItems]);
+  const getBookQty = (item: any) => manual
+    ? manualBookQty(manualRows[item.stock_item_id]?.opening ?? 0, manualRows[item.stock_item_id]?.incoming ?? 0, manualConsumption.get(item.stock_item_id) ?? 0)
+    : Number(item.book_qty);
+  const setManualRow = (stockItemId: string, field: "opening" | "incoming", value: string) =>
+    setManualRows(prev => ({ ...prev, [stockItemId]: { opening: prev[stockItemId]?.opening ?? "", incoming: prev[stockItemId]?.incoming ?? "", [field]: value } }));
+  const addManualSale = () => {
+    const qty = Number(saleQty);
+    if (!saleItemId || !(qty > 0)) { toast({ title: "اختر المنتج واكتب عدد مرات البيع", variant: "destructive" }); return; }
+    setManualSales(prev => prev.some(s => s.pos_item_id === saleItemId)
+      ? prev.map(s => s.pos_item_id === saleItemId ? { ...s, qty: s.qty + qty } : s)
+      : [...prev, { pos_item_id: saleItemId, qty }]);
+    setSaleItemId(""); setSaleQty("");
+  };
+  // Manual figures are an analysis layer saved on the record; stored book_qty and stock effect stay unchanged.
+  const manualPatch = (): any => isInstant ? {
+    manual_data: manualMethod ? {
+      method: "manual",
+      sales: manualSales,
+      items: Object.fromEntries(stocktakeItems.map((i: any) => [i.stock_item_id, { opening: Number(manualRows[i.stock_item_id]?.opening) || 0, incoming: Number(manualRows[i.stock_item_id]?.incoming) || 0 }])),
+    } : null,
+  } : {};
   const handlePrint = () => {
     if (!stocktake) return;
     const items = stocktakeItems.map(item => ({ ...item, counted_qty: Number(localQty[item.id] ?? item.counted_qty), avg_cost: getItemCost(item), stock_items: allStockItems.find(s => s.id === item.stock_item_id) }));
@@ -408,6 +466,7 @@ export const StocktakeDetailPage: React.FC = () => {
     const { error } = await supabase.from("stocktakes").update({
       notes,
       total_actual_value: totalActual,
+      ...manualPatch(),
     }).eq("id", id);
     if (error) { toast({ title: "تعذر حفظ الجرد", description: error.message, variant: "destructive" }); return; }
 
@@ -492,6 +551,7 @@ export const StocktakeDetailPage: React.FC = () => {
         notes,
         total_actual_value: totalActual,
         status: "مكتمل",
+        ...manualPatch(),
         is_edited: true,
         date: newDateStr,
         type: editType,
@@ -526,6 +586,7 @@ export const StocktakeDetailPage: React.FC = () => {
         notes,
         total_actual_value: totalActual,
         status: "مكتمل",
+        ...manualPatch(),
       }).eq("id", id!);
 
       if (error) {
@@ -559,7 +620,7 @@ export const StocktakeDetailPage: React.FC = () => {
 
     stocktakeItems.forEach((item: any) => {
       const countedQty = Number(localQty[item.id] ?? item.counted_qty);
-      const bookQty = Number(item.book_qty);
+      const bookQty = getBookQty(item);
       const avgCost = getItemCost(item);
       const value = countedQty * avgCost;
       const bookValue = bookQty * avgCost;
@@ -571,9 +632,14 @@ export const StocktakeDetailPage: React.FC = () => {
     });
 
     return { totalBookValue, totalCountedValue, totalValue: totalCountedValue, totalDiffValue };
-  }, [stocktakeItems, localQty, costMap, allStockItems, isEditable]);
+  }, [stocktakeItems, localQty, costMap, allStockItems, isEditable, manual, manualRows, manualConsumption]);
 
   const isArchived = stocktake?.status === "مؤرشف" && !isEditMode;
+  const diffTotalCell = (
+    <TableCell className={cn(Math.abs(totals.totalDiffValue) < 0.005 ? "" : totals.totalDiffValue > 0 ? "text-green-600" : "text-red-600")}>
+      {Math.abs(totals.totalDiffValue) < 0.005 ? "0.00" : totals.totalDiffValue > 0 ? `+${totals.totalDiffValue.toFixed(2)}` : totals.totalDiffValue.toFixed(2)}
+    </TableCell>
+  );
 
   if (stLoading) return <div className="p-8 text-center text-muted-foreground">جاري التحميل...</div>;
   if (!stocktake) return <div className="p-8 text-center text-muted-foreground">لم يتم العثور على الجرد</div>;
@@ -615,7 +681,7 @@ export const StocktakeDetailPage: React.FC = () => {
           <p className="text-xs text-muted-foreground mb-1">عدد الأصناف</p>
           <p className="font-semibold text-sm">{stocktakeItems.length}</p>
         </div>
-        {stocktakeLocationType === "warehouse" && (
+        {showBook && (
           <div className="glass-card p-4 text-center">
             <div className="flex items-center justify-center mb-2">
               {Math.abs(totals.totalDiffValue) < 0.005 ? <TrendingUp size={18} className="text-muted-foreground" /> : totals.totalDiffValue > 0 ? <TrendingUp size={18} className="text-green-600" /> : <TrendingDown size={18} className="text-red-600" />}
@@ -741,6 +807,68 @@ export const StocktakeDetailPage: React.FC = () => {
         </div>
       )}
 
+      {isInstant && (
+        <div className="glass-card p-4 space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <Label className="text-sm font-semibold">طريقة التقفيل</Label>
+            <div className="inline-flex rounded-md border overflow-hidden">
+              <Button type="button" size="sm" variant={manualMethod ? "ghost" : "default"} className="rounded-none" disabled={!isEditable} onClick={() => setManualMethod(false)}>لحظي (من السيستم)</Button>
+              <Button type="button" size="sm" variant={manualMethod ? "default" : "ghost"} className="rounded-none" disabled={!isEditable} onClick={() => setManualMethod(true)}>يدوي</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {manualMethod ? "الرصيد الدفتري = جرد أول المدة + الوارد − الاستهلاك الفعلي من المبيعات المكتوبة هنا." : "الرصيد الدفتري من حركة المخزون المسجلة على الموقع."}
+            </p>
+          </div>
+          {manualMethod && (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">مبيعات يدوية (لا تُسجَّل في نقطة البيع)</p>
+              {isEditable && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <Label className="text-xs">بحث عن المنتج</Label>
+                    <Input value={saleSearch} onChange={e => setSaleSearch(e.target.value)} placeholder="اسم أو كود المنتج" className="w-48" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">المنتج</Label>
+                    <Select value={saleItemId} onValueChange={setSaleItemId}>
+                      <SelectTrigger className="w-64"><SelectValue placeholder="اختر المنتج" /></SelectTrigger>
+                      <SelectContent>
+                        {branchPosItems.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.name}{recipeProductIds.has(p.id) ? "" : " (بدون ريسبي)"}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">عدد مرات البيع</Label>
+                    <Input type="number" min="0" step="1" value={saleQty} onChange={e => setSaleQty(e.target.value)} className="w-28" />
+                  </div>
+                  <Button type="button" onClick={addManualSale}><Plus size={16} /> إضافة</Button>
+                </div>
+              )}
+              {manualSales.length === 0 ? (
+                <p className="text-xs text-muted-foreground">لم تُضف مبيعات بعد.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {manualSales.map(sale => {
+                    const product: any = posItems.find((p: any) => p.id === sale.pos_item_id);
+                    return (
+                      <span key={sale.pos_item_id} className="inline-flex items-center gap-2 rounded-md border px-3 py-1 text-sm">
+                        {product?.name ?? "منتج محذوف"} × {sale.qty}
+                        {!recipeProductIds.has(sale.pos_item_id) && <span className="text-xs text-destructive">بدون ريسبي</span>}
+                        {isEditable && (
+                          <button type="button" aria-label="حذف البيع" className="text-destructive" onClick={() => setManualSales(prev => prev.filter(s => s.pos_item_id !== sale.pos_item_id))}>
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Items Table */}
       <div className="glass-card overflow-hidden">
         <Table>
@@ -749,20 +877,25 @@ export const StocktakeDetailPage: React.FC = () => {
               <TableHead className="text-right">كود الصنف</TableHead>
               <TableHead className="text-right">اسم الصنف</TableHead>
               <TableHead className="text-right">وحدة التخزين</TableHead>
-              {stocktakeLocationType === "warehouse" && <TableHead className="text-right">الرصيد الدفتري</TableHead>}
-              <TableHead className="text-right">الرصيد الفعلي</TableHead>
+              {manual && <TableHead className="text-right">جرد أول المدة</TableHead>}
+              {manual && <TableHead className="text-right">الوارد</TableHead>}
+              {manual && <TableHead className="text-right">الاستهلاك الفعلي</TableHead>}
+              {showBook && <TableHead className="text-right">الرصيد الدفتري</TableHead>}
+              <TableHead className="text-right">{manual ? "الجرد الفعلي" : "الرصيد الفعلي"}</TableHead>
+              {manual && <TableHead className="text-right">الفارق</TableHead>}
+              {manual && <TableHead className="text-right">تكلفة الفارق</TableHead>}
               <TableHead className="text-right">{isEditable ? "متوسط تكلفة الموقع" : "متوسط التكلفة المسجل"}</TableHead>
               <TableHead className="text-right">القيمة</TableHead>
-              {stocktakeLocationType === "warehouse" && <TableHead className="text-right">الفارق</TableHead>}
-              {stocktakeLocationType === "warehouse" && <TableHead className="text-right">قيمة الفارق</TableHead>}
+              {showBook && !manual && <TableHead className="text-right">الفارق</TableHead>}
+              {showBook && !manual && <TableHead className="text-right">قيمة الفارق</TableHead>}
               {isEditable && <TableHead className="text-right">حذف</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {itemsLoading ? (
-              <TableRow><TableCell colSpan={stocktakeLocationType === "warehouse" ? 10 : 7} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={13} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
             ) : stocktakeItems.length === 0 ? (
-              <TableRow><TableCell colSpan={stocktakeLocationType === "warehouse" ? 10 : 7} className="text-center py-8 text-muted-foreground">لا توجد أصناف - أضف أصناف للجرد</TableCell></TableRow>
+              <TableRow><TableCell colSpan={13} className="text-center py-8 text-muted-foreground">لا توجد أصناف - أضف أصناف للجرد</TableCell></TableRow>
             ) : (
               <>
                 {[...stocktakeItems].sort((a: any, b: any) => {
@@ -777,20 +910,37 @@ export const StocktakeDetailPage: React.FC = () => {
                 }).map((item: any) => {
                   const si = getStockItemInfo(item.stock_item_id);
                   const countedQty = Number(getCountedQty(item));
-                  const bookQty = Number(item.book_qty);
+                  const bookQty = getBookQty(item);
                   const avgCost = getItemCost(item);
                   const value = countedQty * avgCost;
                   const rawDiff = countedQty - bookQty;
                   const diff = Math.abs(rawDiff) < 0.0005 ? 0 : rawDiff;
                   const rawDiffValue = diff * avgCost;
                   const diffValue = Math.abs(rawDiffValue) < 0.005 ? 0 : rawDiffValue;
+                  const diffCells = (
+                    <>
+                      <TableCell className={cn("font-semibold", diff > 0 ? "text-green-600" : diff < 0 ? "text-red-600" : "")}>
+                        {diff > 0 ? `+${diff.toFixed(3)}` : diff.toFixed(3)}
+                      </TableCell>
+                      <TableCell className={cn("font-semibold", diffValue > 0 ? "text-green-600" : diffValue < 0 ? "text-red-600" : "")}>
+                        {diffValue > 0 ? `+${diffValue.toFixed(2)}` : diffValue.toFixed(2)}
+                      </TableCell>
+                    </>
+                  );
+                  const manualInput = (field: "opening" | "incoming") => isEditable ? (
+                    <Input type="number" min="0" step="0.001" value={manualRows[item.stock_item_id]?.[field] ?? ""} placeholder="0"
+                      onChange={e => setManualRow(item.stock_item_id, field, e.target.value)} className="w-24 h-8 text-sm" />
+                  ) : <span>{(Number(manualRows[item.stock_item_id]?.[field]) || 0).toFixed(3)}</span>;
 
                   return (
                     <TableRow key={item.id}>
                       <TableCell className="font-mono text-xs">{si?.code || "—"}</TableCell>
                       <TableCell className="font-medium">{si?.name || "—"}</TableCell>
                       <TableCell>{si?.stock_unit || "—"}</TableCell>
-                      {stocktakeLocationType === "warehouse" && <TableCell>{bookQty.toFixed(3)}</TableCell>}
+                      {manual && <TableCell>{manualInput("opening")}</TableCell>}
+                      {manual && <TableCell>{manualInput("incoming")}</TableCell>}
+                      {manual && <TableCell>{(manualConsumption.get(item.stock_item_id) ?? 0).toFixed(3)}</TableCell>}
+                      {showBook && <TableCell className={cn(bookQty < -0.0005 && "text-red-600")}>{bookQty.toFixed(3)}</TableCell>}
                       <TableCell>
                         {isEditable ? (
                           <Input
@@ -805,18 +955,10 @@ export const StocktakeDetailPage: React.FC = () => {
                           <span>{countedQty.toFixed(3)}</span>
                         )}
                       </TableCell>
+                      {manual && diffCells}
                       <TableCell>{avgCost.toFixed(2)}</TableCell>
                       <TableCell className="font-semibold">{value.toFixed(2)}</TableCell>
-                      {stocktakeLocationType === "warehouse" && (
-                        <TableCell className={cn("font-semibold", diff > 0 ? "text-green-600" : diff < 0 ? "text-red-600" : "")}>
-                          {diff > 0 ? `+${diff.toFixed(3)}` : diff.toFixed(3)}
-                        </TableCell>
-                      )}
-                      {stocktakeLocationType === "warehouse" && (
-                        <TableCell className={cn("font-semibold", diffValue > 0 ? "text-green-600" : diffValue < 0 ? "text-red-600" : "")}>
-                          {diffValue > 0 ? `+${diffValue.toFixed(2)}` : diffValue.toFixed(2)}
-                        </TableCell>
-                      )}
+                      {showBook && !manual && diffCells}
                       {isEditable && (
                         <TableCell>
                           <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDeleteItem(item.id)}>
@@ -830,16 +972,17 @@ export const StocktakeDetailPage: React.FC = () => {
                 {/* Totals Row - values only, no quantities */}
                 <TableRow className="bg-muted/50 font-bold">
                   <TableCell colSpan={3} className="text-right">الإجمالي</TableCell>
-                  {stocktakeLocationType === "warehouse" && <TableCell>—</TableCell>}
+                  {manual && <TableCell>—</TableCell>}
+                  {manual && <TableCell>—</TableCell>}
+                  {manual && <TableCell>—</TableCell>}
+                  {showBook && <TableCell>—</TableCell>}
                   <TableCell>—</TableCell>
+                  {manual && <TableCell>—</TableCell>}
+                  {manual && diffTotalCell}
                   <TableCell>—</TableCell>
                   <TableCell>{totals.totalValue.toFixed(2)}</TableCell>
-                  {stocktakeLocationType === "warehouse" && <TableCell>—</TableCell>}
-                  {stocktakeLocationType === "warehouse" && (
-                    <TableCell className={cn(Math.abs(totals.totalDiffValue) < 0.005 ? "" : totals.totalDiffValue > 0 ? "text-green-600" : "text-red-600")}>
-                      {Math.abs(totals.totalDiffValue) < 0.005 ? "0.00" : totals.totalDiffValue > 0 ? `+${totals.totalDiffValue.toFixed(2)}` : totals.totalDiffValue.toFixed(2)}
-                    </TableCell>
-                  )}
+                  {showBook && !manual && <TableCell>—</TableCell>}
+                  {showBook && !manual && diffTotalCell}
                   {isEditable && <TableCell />}
                 </TableRow>
               </>

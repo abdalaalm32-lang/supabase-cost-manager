@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
+import { sumPeriodicTransfers } from "@/lib/periodicTransfers";
 export interface CategoryCogs {
   category: string;
   amount: number;
@@ -20,6 +21,8 @@ export type CostingMethod = "perpetual" | "periodic";
 export interface PeriodicBreakdown {
   openingStock: number;
   purchases: number;
+  transfersIn: number;
+  transfersOut: number;
   closingStock: number;
   openingDate: string | null;
   closingDate: string | null;
@@ -246,6 +249,26 @@ export function usePnlData(
     enabled: periodicEnabled,
   });
 
+  // Transfers received by / sent from the selected branch (periodic COGS only)
+  const periodicTransfersEnabled = periodicEnabled && !!branchId && branchId !== "all";
+  const { data: periodTransfers, isLoading: lTrn } = useQuery({
+    queryKey: ["pnl-periodic-transfers", companyId, dateFrom, dateTo, branchId],
+    queryFn: async () =>
+      fetchAllRows<any>((from, to) =>
+        supabase
+          .from("transfers")
+          .select("id, source_id, destination_id, total_cost, transportation_cost, loading_cost")
+          .eq("company_id", companyId!)
+          .eq("status", "مكتمل")
+          .gte("date", dateFrom)
+          .lte("date", dateTo)
+          .or(`source_id.eq.${branchId},destination_id.eq.${branchId}`)
+          .order("id")
+          .range(from, to)
+      ),
+    enabled: periodicTransfersEnabled,
+  });
+
   // 8. Waste
   const { data: wasteRecords, isLoading: l3 } = useQuery({
     queryKey: ["pnl-waste", companyId, dateFrom, dateTo, branchId],
@@ -379,12 +402,15 @@ export function usePnlData(
       (sum, p) => sum + Number(p.total_amount || 0),
       0
     );
-    const periodicCogs = openingStock + purchases - closingStock;
+    const { transfersIn, transfersOut } = sumPeriodicTransfers(periodTransfers || [], branchId);
+    const periodicCogs = openingStock + purchases + transfersIn - transfersOut - closingStock;
     totalCogs = periodicCogs;
     finalCogsByCategory = [];
     periodicBreakdown = {
       openingStock,
       purchases,
+      transfersIn,
+      transfersOut,
       closingStock,
       openingDate,
       closingDate,
@@ -439,7 +465,7 @@ export function usePnlData(
     salesCount: (sales || []).length,
     costingMethod,
     periodicBreakdown,
-    isLoading: l1 || l2 || l3 || (costingMethod === "periodic" && (lStk || lPur)),
+    isLoading: l1 || l2 || l3 || (costingMethod === "periodic" && (lStk || lPur || (periodicTransfersEnabled && lTrn))),
   };
 }
 

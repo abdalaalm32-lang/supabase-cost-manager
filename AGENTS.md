@@ -31,3 +31,4 @@
 - Resolve POS invoice calendar days through `posSaleDate.ts` in the local timezone used by the date picker, never by slicing UTC timestamps; restore stored dates for held/archived invoices so reopening cannot replace the chosen day.
 - Pick the stocktake baseline for location balances with `getStocktakeBaselineCutoff` (today when no as-of date), so a future-dated stocktake cannot freeze the current balance and hide later movements.
 - Exclude future stocktake adjustments in `get_actual_global_stock` using the Egypt-local calendar date, so global WAC inputs cannot include counts before they take effect; leave all other movement terms unchanged.
+- Periodic branch COGS adds transfers received and deducts transfers sent via `src/lib/periodicTransfers.ts` for a single selected branch only; all-branches counts zero because transfers are internal and the supplier purchase is already counted.

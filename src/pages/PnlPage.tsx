@@ -356,6 +356,8 @@ const BranchPnlView: React.FC = () => {
       const pb = d.periodicBreakdown;
       rows.push({ label: "جرد أول المدة" + (pb.openingDate ? ` (${pb.openingDate})` : ""), amount: pb.openingStock, pctVal: pct(pb.openingStock, d.netSales), type: "item", indent: true });
       rows.push({ label: "(+) المشتريات خلال الفترة", amount: pb.purchases, pctVal: pct(pb.purchases, d.netSales), type: "item", indent: true });
+      if (pb.transfersIn) rows.push({ label: "(+) تحويلات واردة للفرع خلال الفترة", amount: pb.transfersIn, pctVal: pct(pb.transfersIn, d.netSales), type: "item", indent: true });
+      if (pb.transfersOut) rows.push({ label: "(-) تحويلات صادرة من الفرع خلال الفترة", amount: pb.transfersOut, pctVal: pct(pb.transfersOut, d.netSales), type: "item", indent: true });
       rows.push({ label: "(-) جرد آخر المدة" + (pb.closingDate ? ` (${pb.closingDate})` : ""), amount: pb.closingStock, pctVal: pct(pb.closingStock, d.netSales), type: "item", indent: true });
     } else {
       d.cogsByCategory.forEach((c) => {

@@ -22,11 +22,23 @@ export function purchasePrintDocument(order: any, items: any[], location: string
     items.map((i,index)=>[index+1,i.stock_items?.code ?? '—',i.name,i.unit,Number(i.quantity).toFixed(3),money(Number(i.quantity)>0?discounts[index].gross/Number(i.quantity):i.unit_cost),money(discounts[index].gross),DISCOUNT_KIND_LABELS[readDiscountKind(i.discount_type)],i.discount_value ?? 0,money(discounts[index].discount),money(discounts[index].net),money(Number(i.quantity)*Number(i.unit_cost))]),
     [['إجمالي الأصناف قبل الخصم',money(totals.grossTotal)],['خصومات الأصناف',money(totals.itemsDiscountTotal)],['نوع خصم الفاتورة',DISCOUNT_KIND_LABELS[readDiscountKind(order.invoice_discount_type)]],['قيمة خصم الفاتورة المدخلة',order.invoice_discount_value ?? 0],['خصم الفاتورة',money(totals.invoiceDiscount)],['إجمالي الخصومات',money(totals.totalDiscount)],['صافي الفاتورة',money(order.total_amount)],['المدفوع',money(payment.paid)],['المتبقي',money(payment.remaining)],...(order.payment_type === 'آجل' ? [['إجمالي المستحق للمورد',money(getSupplierDue(order,linkedPaid))] as [string,unknown]] : [])]);
 }
-export function stocktakePrintDocument(record: any, items: any[], location: string, company: string, department: string, currentValuation?: number) {
+export interface ManualStocktakePrint { sales: { name: string; qty: number }[]; rows: Record<string, { opening: number; incoming: number; consumption: number }> }
+export function stocktakePrintDocument(record: any, items: any[], location: string, company: string, department: string, currentValuation?: number, manual?: ManualStocktakePrint) {
   const summary = summarizeWarehouseStocktake(items);
   const value = items.reduce((sum,i)=>sum+Number(i.counted_qty)*Number(i.avg_cost),0);
-  return printDocument(`محضر جرد ${record.record_number ?? ''}`, [['الشركة',company],['الموقع',location],['القسم',department],['التاريخ',record.date],['نوع الجرد',record.type],['الحالة',record.status],['المنشئ',record.creator_name],['ملاحظات',record.notes ?? '—']],
+  const diffQty = (i: any) => (Math.round((Number(i.counted_qty)-Number(i.book_qty))*1000)/1000).toFixed(3);
+  const diffValue = (i: any) => money((Number(i.counted_qty)-Number(i.book_qty))*Number(i.avg_cost));
+  const metadata: [string, unknown][] = [['الشركة',company],['الموقع',location],['القسم',department],['التاريخ',record.date],['نوع الجرد',record.type],['الحالة',record.status],['المنشئ',record.creator_name],['ملاحظات',record.notes ?? '—']];
+  const totals: [string, unknown][] = [['عدد الأصناف',items.length],['إجمالي قيمة الجرد',money(value)],['أصناف بها عجز',summary.shortageCount],['أصناف بها زيادة',summary.surplusCount],['إجمالي قيمة العجز',money(summary.shortageValue)],['إجمالي قيمة الزيادة',money(summary.surplusValue)],['صافي الفرق المالي',money(summary.netValue)],...(currentValuation === undefined ? [] : [['تقييم الكميات بمتوسط تكلفة الموقع الحالي (للمقارنة فقط)',money(currentValuation)] as [string,unknown]])];
+  if (manual) {
+    const sales = manual.sales.length ? manual.sales.map(s=>`${s.name} × ${s.qty}`).join(' ، ') : 'لا توجد مبيعات مدخلة';
+    return printDocument(`محضر جرد ${record.record_number ?? ''}`, [...metadata,['طريقة التقفيل','يدوي'],['المبيعات المدخلة يدويًا',sales]],
+      ['م','الكود','اسم الصنف','الوحدة','جرد أول المدة','الوارد','الاستهلاك الفعلي','الرصيد الدفتري','الجرد الفعلي','الفارق','تكلفة الفارق','متوسط التكلفة','القيمة'],
+      items.map((i,index)=>{ const row = manual.rows[i.id] ?? { opening: 0, incoming: 0, consumption: 0 }; return [index+1,i.stock_items?.code,i.stock_items?.name,i.stock_items?.stock_unit,row.opening.toFixed(3),row.incoming.toFixed(3),row.consumption.toFixed(3),Number(i.book_qty).toFixed(3),Number(i.counted_qty).toFixed(3),diffQty(i),diffValue(i),Number(i.avg_cost).toFixed(3),money(Number(i.counted_qty)*Number(i.avg_cost))]; }),
+      totals);
+  }
+  return printDocument(`محضر جرد ${record.record_number ?? ''}`, metadata,
     ['م','الكود','اسم الصنف','الوحدة','الرصيد الدفتري','الرصيد الفعلي','متوسط التكلفة المسجل','القيمة','الفارق','قيمة الفارق'],
-    items.map((i,index)=>[index+1,i.stock_items?.code,i.stock_items?.name,i.stock_items?.stock_unit,Number(i.book_qty).toFixed(3),Number(i.counted_qty).toFixed(3),Number(i.avg_cost).toFixed(3),money(Number(i.counted_qty)*Number(i.avg_cost)),(Math.round((Number(i.counted_qty)-Number(i.book_qty))*1000)/1000).toFixed(3),money((Number(i.counted_qty)-Number(i.book_qty))*Number(i.avg_cost))]),
-    [['عدد الأصناف',items.length],['إجمالي قيمة الجرد',money(value)],['أصناف بها عجز',summary.shortageCount],['أصناف بها زيادة',summary.surplusCount],['إجمالي قيمة العجز',money(summary.shortageValue)],['إجمالي قيمة الزيادة',money(summary.surplusValue)],['صافي الفرق المالي',money(summary.netValue)],...(currentValuation === undefined ? [] : [['تقييم الكميات بمتوسط تكلفة الموقع الحالي (للمقارنة فقط)',money(currentValuation)] as [string,unknown]])]);
+    items.map((i,index)=>[index+1,i.stock_items?.code,i.stock_items?.name,i.stock_items?.stock_unit,Number(i.book_qty).toFixed(3),Number(i.counted_qty).toFixed(3),Number(i.avg_cost).toFixed(3),money(Number(i.counted_qty)*Number(i.avg_cost)),diffQty(i),diffValue(i)]),
+    totals);
 }

@@ -17,12 +17,16 @@ import {
 } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, Search, Archive, Pencil, Eye, History, Zap } from "lucide-react";
+import { CalendarIcon, Search, Archive, Pencil, Eye, History, Zap, Trash2, AlertTriangle } from "lucide-react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type FilterTab = "مكتمل" | "مؤرشف" | "معدل";
 
@@ -41,6 +45,7 @@ export const InstantStocktakeListPage: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<FilterTab>("مكتمل");
   const [showEditHistory, setShowEditHistory] = useState(false);
   const [editHistoryStocktakeId, setEditHistoryStocktakeId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
   // Only fetch instant/surprise stocktakes
   const { data: stocktakes = [], isLoading } = useQuery({
@@ -144,6 +149,27 @@ export const InstantStocktakeListPage: React.FC = () => {
     }
     queryClient.invalidateQueries({ queryKey: ["instant-stocktakes"] });
     toast({ title: "تم أرشفة الفحص بنجاح" });
+  };
+
+  const handleDelete = async () => {
+    const target = deleteTarget;
+    if (!target) return;
+    const { error: itemsError } = await supabase.from("stocktake_items").delete().eq("stocktake_id", target.id);
+    if (itemsError) {
+      toast({ title: "خطأ في حذف الفحص", description: itemsError.message, variant: "destructive" });
+      return;
+    }
+    await supabase.from("stocktake_edit_history").delete().eq("stocktake_id", target.id);
+    const { data: removed, error } = await supabase.from("stocktakes").delete().eq("id", target.id).select("id");
+    if (error || !removed?.length) {
+      toast({ title: "خطأ في حذف الفحص", description: error?.message ?? "لا تملك صلاحية حذف هذا الفحص", variant: "destructive" });
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ["instant-stocktakes"] });
+    queryClient.invalidateQueries({ queryKey: ["instant-stocktake-items"] });
+    queryClient.invalidateQueries({ queryKey: ["stocktake-edit-history"] });
+    setDeleteTarget(null);
+    toast({ title: "تم حذف الفحص بنجاح", description: `تم حذف الفحص ${target.record_number || ""}` });
   };
 
   const { data: allStocktakeItems = [] } = useQuery({
@@ -290,6 +316,9 @@ export const InstantStocktakeListPage: React.FC = () => {
                           <History size={14} />
                         </Button>
                       )}
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setDeleteTarget(st)} title="حذف">
+                        <Trash2 size={14} />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -388,6 +417,35 @@ export const InstantStocktakeListPage: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100">
+                <AlertTriangle className="h-5 w-5 text-red-600" />
+              </div>
+              <div className="space-y-1">
+                <AlertDialogTitle>هل أنت متأكد من حذف هذا الفحص؟</AlertDialogTitle>
+                <AlertDialogDescription className="space-y-2">
+                  <span className="block">
+                    الفحص: <span className="font-bold text-foreground">{deleteTarget?.record_number || "—"}</span>
+                    {" — "}{deleteTarget?.date || "—"}
+                    {" — "}{deleteTarget ? getLocationName(deleteTarget) : ""}
+                  </span>
+                  <span className="block">سيتم حذف الفحص وكل أصنافه نهائياً، ولا يمكن التراجع عن هذه الخطوة.</span>
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row-reverse gap-2">
+            <AlertDialogCancel className="border-green-600 text-green-700 hover:bg-green-50 hover:text-green-800">لا، إلغاء</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); handleDelete(); }}>
+              نعم، حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

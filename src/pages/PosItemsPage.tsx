@@ -75,7 +75,7 @@ export const PosItemsPage: React.FC = () => {
   const { data: categories = [] } = useQuery({
     queryKey: ["pos-categories-active", companyId, branchId],
     queryFn: async () => {
-      let q = supabase.from("categories").select("*").eq("active", true).order("name");
+      let q = supabase.from("categories").select("*").eq("active", true).order("code").order("name");
       if (branchId) q = q.eq("branch_id", branchId);
       const { data, error } = await q;
       if (error) throw error;
@@ -88,7 +88,7 @@ export const PosItemsPage: React.FC = () => {
   const { data: editCategories = [] } = useQuery({
     queryKey: ["pos-categories-active-edit", companyId, editBranchId],
     queryFn: async () => {
-      let q = supabase.from("categories").select("*").eq("active", true).order("name");
+      let q = supabase.from("categories").select("*").eq("active", true).order("code").order("name");
       if (editBranchId) q = q.eq("branch_id", editBranchId);
       const { data, error } = await q;
       if (error) throw error;

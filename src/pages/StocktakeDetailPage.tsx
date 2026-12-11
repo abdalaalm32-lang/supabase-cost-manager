@@ -274,6 +274,7 @@ export const StocktakeDetailPage: React.FC = () => {
   const currentValuation = stocktakeItems.reduce((sum, item) => sum + Number(item.counted_qty) * getSiteCost(item.stock_item_id, allStockItems.find(s => s.id === item.stock_item_id)?.avg_cost), 0);
   const isInstant = stocktake?.type === "فحص مخزون فوري";
   const manual = isInstant && manualMethod;
+  const backPath = isInstant ? "/stocktake/instant" : "/stocktake";
   const showBook = stocktakeLocationType === "warehouse" || isInstant;
   const { data: posItems = [] } = useQuery({
     queryKey: ["instant-manual-pos-items", companyId],
@@ -318,8 +319,12 @@ export const StocktakeDetailPage: React.FC = () => {
   } : {};
   const handlePrint = () => {
     if (!stocktake) return;
-    const items = stocktakeItems.map(item => ({ ...item, counted_qty: Number(localQty[item.id] ?? item.counted_qty), avg_cost: getItemCost(item), stock_items: allStockItems.find(s => s.id === item.stock_item_id) }));
-    try { openPrintDocument(stocktakePrintDocument(stocktake, items, locationName, printCompanyName, departments.find(d => d.id === stocktakeDeptId)?.name ?? "كل الأقسام", isEditable ? undefined : currentValuation)); }
+    const items = stocktakeItems.map(item => ({ ...item, book_qty: getBookQty(item), counted_qty: Number(localQty[item.id] ?? item.counted_qty), avg_cost: getItemCost(item), stock_items: allStockItems.find(s => s.id === item.stock_item_id) }));
+    const manualPrint = manual ? {
+      sales: manualSales.map(sale => ({ name: (posItems as any[]).find(p => p.id === sale.pos_item_id)?.name ?? "—", qty: Number(sale.qty) || 0 })),
+      rows: Object.fromEntries(stocktakeItems.map((i: any) => [i.id, { opening: Number(manualRows[i.stock_item_id]?.opening) || 0, incoming: Number(manualRows[i.stock_item_id]?.incoming) || 0, consumption: manualConsumption.get(i.stock_item_id) ?? 0 }])),
+    } : undefined;
+    try { openPrintDocument(stocktakePrintDocument(stocktake, items, locationName, printCompanyName, departments.find(d => d.id === stocktakeDeptId)?.name ?? "كل الأقسام", isEditable ? undefined : currentValuation, manualPrint)); }
     catch (error) { toast({ title: "تعذر الطباعة", description: error instanceof Error ? error.message : "حاول مرة أخرى", variant: "destructive" }); }
   };
 
@@ -579,7 +584,7 @@ export const StocktakeDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["stocktake-items", id] });
       queryClient.invalidateQueries({ queryKey: ["stocktakes"] });
       toast({ title: "تم حفظ التعديلات بنجاح" });
-      navigate("/stocktake");
+      navigate(backPath);
     } else {
       // Normal save as مكتمل
       const { error } = await supabase.from("stocktakes").update({
@@ -608,7 +613,7 @@ export const StocktakeDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["stocktake-items", id] });
       queryClient.invalidateQueries({ queryKey: ["stocktakes"] });
       toast({ title: "تم حفظ الجرد كمكتمل" });
-      navigate("/stocktake");
+      navigate(backPath);
     }
   };
 
@@ -648,7 +653,7 @@ export const StocktakeDetailPage: React.FC = () => {
     <div className="space-y-6 animate-fade-in-up">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/stocktake")}>
+        <Button variant="ghost" size="icon" onClick={() => navigate(backPath)}>
           <ArrowRight size={18} />
         </Button>
         <h1 className="text-2xl font-bold">تفاصيل الجرد - {stocktake.record_number}</h1>

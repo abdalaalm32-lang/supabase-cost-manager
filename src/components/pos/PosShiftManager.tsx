@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo } from "react";
 import { POS_PAYMENT, sumByPaymentMethod } from "@/lib/posPaymentTotals";
+import { summarizeSalesByChannelAndPayment } from "@/lib/posChannelPayments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -130,6 +131,23 @@ export const PosShiftManager: React.FC<PosShiftManagerProps> = ({ companyId, bra
     },
     enabled: !!currentShift,
   });
+
+  // Sales channels (names for the per-channel payment breakdown)
+  const { data: salesChannels } = useQuery({
+    queryKey: ["pos-shift-channels", companyId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("pos_channels").select("id, name, sort_order").eq("company_id", companyId);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!companyId,
+  });
+
+  const channelBreakdown = useMemo(
+    () => summarizeSalesByChannelAndPayment(shiftSales, salesChannels),
+    [shiftSales, salesChannels],
+  );
 
   // Get shift expenses
   const { data: shiftExpenses } = useQuery({
@@ -451,6 +469,11 @@ ${totals.totalInstapaySales > 0 ? `<p>انستا باي: ${fmtMoney(totals.total
 <p>فودافون كاش: ${fmtMoney(totals.totalVodafoneSales)} EGP</p>
 </div>
 
+${channelBreakdown.length > 0 ? `<div class="sep"><p class="bold">🛒 المبيعات حسب القناة وطريقة السداد</p>
+${channelBreakdown.map(ch => `<div class="row" style="margin-top:3px"><span class="bold">${ch.channelName} (${ch.count})</span><b>${fmtMoney(ch.total)} EGP</b></div>
+${ch.methods.map(m => `<div class="row" style="padding-right:10px"><span>— ${m.method} (${m.count})</span><span>${fmtMoney(m.total)}</span></div>`).join("")}`).join("")}
+</div>` : ""}
+
 ${itemsList.length > 0 ? `<div class="sep"><p class="bold">🍽 الأصناف المباعة</p>
 <table><thead><tr><th>الصنف</th><th style="text-align:center">الكمية</th><th>الإجمالي</th></tr></thead><tbody>
 ${itemsList.map(i => `<tr><td>${i.name}</td><td style="text-align:center">${i.qty}</td><td style="text-align:left">${fmtMoney(i.total)}</td></tr>`).join("")}
@@ -487,7 +510,7 @@ ${closingNotes.trim() ? `<div class="sep"><p class="bold">📝 ملاحظات:</
       printWindow.document.close();
       printWindow.onload = () => { printWindow.focus(); printWindow.print(); printWindow.close(); };
     }
-  }, [currentShift, shiftSales, shiftExpenses, shiftReturns, totals, actualCashNum, closingNotes, userName, printViaIframe]);
+  }, [currentShift, shiftSales, shiftExpenses, shiftReturns, channelBreakdown, totals, actualCashNum, closingNotes, userName, printViaIframe]);
 
   const selectedDef = shiftDefinitions?.find((d: any) => d.id === selectedDefId);
 
@@ -625,6 +648,27 @@ ${closingNotes.trim() ? `<div class="sep"><p class="bold">📝 ملاحظات:</
               )}
               <div className="flex justify-between text-xs"><span className="text-muted-foreground">— فودافون كاش:</span> <span>{fmtMoney(totals.totalVodafoneSales)} EGP</span></div>
             </div>
+
+            {/* Sales by channel and payment method */}
+            {channelBreakdown.length > 0 && (
+              <div className="p-3 rounded-lg bg-muted/50 border border-border/50 space-y-2" data-testid="shift-channel-breakdown">
+                <p className="font-bold text-xs mb-1">🛒 المبيعات حسب القناة وطريقة السداد</p>
+                {channelBreakdown.map((ch) => (
+                  <div key={ch.channelId ?? "none"} className="space-y-0.5">
+                    <div className="flex justify-between text-xs font-bold">
+                      <span>{ch.channelName} <span className="text-muted-foreground font-normal">({ch.count} فاتورة)</span></span>
+                      <span className="text-primary">{fmtMoney(ch.total)} EGP</span>
+                    </div>
+                    {ch.methods.map((m) => (
+                      <div key={m.method} className="flex justify-between text-xs pr-3">
+                        <span className="text-muted-foreground">— {m.method} ({m.count})</span>
+                        <span>{fmtMoney(m.total)} EGP</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Returns */}
             {totals.totalReturns > 0 && (

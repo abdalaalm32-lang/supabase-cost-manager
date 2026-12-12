@@ -33,3 +33,5 @@
 - Exclude future stocktake adjustments in `get_actual_global_stock` using the Egypt-local calendar date, so global WAC inputs cannot include counts before they take effect; leave all other movement terms unchanged.
 - Periodic branch COGS adds transfers received and deducts transfers sent via `src/lib/periodicTransfers.ts` for a single selected branch only; all-branches counts zero because transfers are internal and the supplier purchase is already counted.
 - Instant stock check manual closing lives in `src/lib/instantStocktakeManual.ts` and is saved in `stocktakes.manual_data`; it is an analysis layer only, so typed sales never write POS rows and stored `book_qty`/stock effects stay unchanged.
+- Break shift sales down per sales channel and payment method with `src/lib/posChannelPayments.ts` (unknown/missing channel kept as its own row) so channel totals always equal the shift total in the close dialog, print, and shift detail.
+- POS category panel groups `categories.menu_engineering_class` (kitchen/bar/other) sorted by code; the cash counter uses `src/lib/cashDenominations.ts` and is a display aid only, never written to the sale.

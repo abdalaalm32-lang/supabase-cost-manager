@@ -34,6 +34,7 @@ import { PosShiftExpenses } from "@/components/pos/PosShiftExpenses";
 import { PosReturnsManager } from "@/components/pos/PosReturnsManager";
 import { PosShiftSalesReprint } from "@/components/pos/PosShiftSalesReprint";
 import { PosTablePicker } from "@/components/pos/PosTablePicker";
+import { PosCashCounter } from "@/components/pos/PosCashCounter";
 
 interface CartItem {
   id: string;
@@ -480,6 +481,21 @@ export const PosScreenPage: React.FC = () => {
     return categories.filter((c) => !c.branch_id || c.branch_id === branchId);
   }, [categories, branchId]);
 
+  // المجموعات مقسمة إلى Kitchen و Bar (حسب تصنيف المجموعة) ومرتبة بالكود
+  const categorySections = useMemo(() => {
+    const sorted = [...filteredCategories].sort((a, b) =>
+      (a.code || "").localeCompare(b.code || "", undefined, { numeric: true }) || a.name.localeCompare(b.name, "ar"));
+    const kitchen = sorted.filter((c) => c.menu_engineering_class === "kitchen");
+    const bar = sorted.filter((c) => c.menu_engineering_class === "bar");
+    const other = sorted.filter((c) => c.menu_engineering_class !== "kitchen" && c.menu_engineering_class !== "bar");
+    const split = kitchen.length > 0 || bar.length > 0;
+    return [
+      { key: "kitchen", label: "Kitchen", items: kitchen },
+      { key: "bar", label: "Bar", items: bar },
+      { key: "other", label: split ? "أخرى" : "", items: other },
+    ].filter((sec) => sec.items.length > 0);
+  }, [filteredCategories]);
+
   const selectedBranchTablesCount = useMemo(() => {
     if (!branchId || !branches) return 0;
     const b: any = branches.find((x: any) => x.id === branchId);
@@ -854,8 +870,8 @@ export const PosScreenPage: React.FC = () => {
               />
             </div>
 
-            {/* Category filter */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {/* Category filter (small screens only) */}
+            <div className="flex md:hidden items-center gap-2 overflow-x-auto pb-1">
               <Button variant={selectedCategory === "all" ? "default" : "outline"} size="sm" className="rounded-full shrink-0 h-8 text-xs" onClick={() => setSelectedCategory("all")}>
                 <LayoutGrid className="h-3.5 w-3.5 ml-1" />
                 الكل
@@ -867,6 +883,52 @@ export const PosScreenPage: React.FC = () => {
               ))}
             </div>
 
+            <div className="flex flex-1 gap-3 overflow-hidden">
+            {/* Categories table — Kitchen / Bar */}
+            <div className="hidden md:flex w-36 shrink-0 flex-col rounded-xl border border-border/50 bg-card overflow-hidden" data-testid="pos-category-panel">
+              <div className="px-2 py-2 border-b border-border/50 text-xs font-bold text-foreground flex items-center gap-1.5">
+                <LayoutGrid className="h-3.5 w-3.5 text-primary" />
+                المجموعات
+              </div>
+              <ScrollArea className="flex-1">
+                <div className="p-1.5 space-y-1" dir="rtl">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory("all")}
+                    className={cn(
+                      "w-full text-right rounded-lg px-2 py-2 text-xs font-bold transition-colors",
+                      selectedCategory === "all" ? "bg-primary text-primary-foreground" : "hover:bg-muted text-foreground"
+                    )}
+                  >
+                    الكل
+                  </button>
+                  {categorySections.map((section) => (
+                    <div key={section.key} className="space-y-1">
+                      {section.label && (
+                        <div className="px-2 pt-2 pb-0.5 text-[10px] font-black tracking-wide text-muted-foreground border-t border-border/40">
+                          {section.label}
+                        </div>
+                      )}
+                      {section.items.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat.id)}
+                          title={cat.name}
+                          className={cn(
+                            "w-full text-right rounded-lg px-2 py-2 text-xs font-medium leading-tight transition-colors break-words",
+                            selectedCategory === cat.id ? "bg-primary text-primary-foreground font-bold" : "hover:bg-muted text-foreground"
+                          )}
+                        >
+                          {cat.name}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </div>
+
             {/* Product grid */}
             <ScrollArea className="flex-1 relative">
               {!currentShiftForExpenses && (
@@ -876,7 +938,7 @@ export const PosScreenPage: React.FC = () => {
                   <p className="text-xs text-muted-foreground">اضغط على زر "فتح شيفت" في الشريط العلوي</p>
                 </div>
               )}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pb-2" dir="rtl">
+              <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 pb-2" dir="rtl">
                 {filteredItems.map((item) => {
                   const inCart = cart.find((c) => c.pos_item_id === item.id);
                   const categoryName = (item.categories as any)?.name || "";
@@ -911,6 +973,7 @@ export const PosScreenPage: React.FC = () => {
               </div>
 
             </ScrollArea>
+            </div>
           </div>
 
           {/* Left side - Invoice */}
@@ -930,6 +993,7 @@ export const PosScreenPage: React.FC = () => {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
+                  <PosCashCounter invoiceTotal={total} />
                   <div className="flex items-center gap-1">
                     <span className="text-[10px] text-muted-foreground">خصم</span>
                     <Switch dir="ltr" checked={discountEnabled} onCheckedChange={(v) => {

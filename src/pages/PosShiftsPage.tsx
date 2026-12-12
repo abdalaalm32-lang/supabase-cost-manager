@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { summarizeSalesByChannelAndPayment } from "@/lib/posChannelPayments";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -100,6 +101,16 @@ export const PosShiftsPage: React.FC = () => {
   });
 
   // Detail queries
+  const { data: detailChannels } = useQuery({
+    queryKey: ["pos-shift-detail-channels", companyId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("pos_channels").select("id, name, sort_order").eq("company_id", companyId!);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!companyId,
+  });
+
   const { data: detailSales } = useQuery({
     queryKey: ["pos-shift-detail-sales", detailShift?.id],
     queryFn: async () => {
@@ -239,6 +250,7 @@ export const PosShiftsPage: React.FC = () => {
   const dTotalInstapay = detailSales?.filter((s: any) => s.payment_method === "انستا باي").reduce((s: number, sale: any) => s + sale.total_amount, 0) ?? 0;
   const dTotalVodafone = detailSales?.filter((s: any) => s.payment_method === "فودافون كاش").reduce((s: number, sale: any) => s + (Number(sale.total_amount) || 0), 0) ?? 0;
   const dInvoiceCount = detailSales?.length ?? 0;
+  const dChannelBreakdown = summarizeSalesByChannelAndPayment(detailSales, detailChannels);
   const dTotalExpenses = detailExpenses?.reduce((s: number, e: any) => s + (e.amount || 0), 0) ?? 0;
   const dTotalReturns = detailReturns?.reduce((s: number, r: any) => s + (r.total_amount || 0), 0) ?? 0;
   const dNetCash = (detailShift?.opening_cash ?? 0) + dTotalCash - dTotalExpenses - dTotalReturns;
@@ -484,6 +496,19 @@ export const PosShiftsPage: React.FC = () => {
                 )}
                 <p><span className="text-muted-foreground">فودافون كاش:</span> <span className="font-bold">{dTotalVodafone.toFixed(2)} EGP</span></p>
               </div>
+              {dChannelBreakdown.length > 0 && (
+                <div className="p-3 rounded-lg bg-muted/50 border border-border/50 space-y-2">
+                  <p className="font-bold">المبيعات حسب القناة وطريقة السداد</p>
+                  {dChannelBreakdown.map((ch) => (
+                    <div key={ch.channelId ?? "none"} className="space-y-0.5">
+                      <p className="flex justify-between font-bold"><span>{ch.channelName} ({ch.count} فاتورة)</span><span className="text-primary">{ch.total.toFixed(2)} EGP</span></p>
+                      {ch.methods.map((m) => (
+                        <p key={m.method} className="flex justify-between text-xs pr-3"><span className="text-muted-foreground">— {m.method} ({m.count})</span><span>{m.total.toFixed(2)} EGP</span></p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
               {dTotalExpenses > 0 && (
                 <div className="p-3 rounded-lg bg-destructive/5 border border-destructive/10 space-y-1">
                   <p className="font-bold text-destructive text-xs">المصروفات ({detailExpenses?.length || 0})</p>

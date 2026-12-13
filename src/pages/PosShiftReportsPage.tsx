@@ -12,11 +12,15 @@ import { cn } from "@/lib/utils";
 import { format, startOfDay, endOfDay } from "date-fns";
 import {
   CalendarIcon, Clock, Layers, Receipt, DollarSign, TrendingUp,
-  RotateCcw, Wallet, CreditCard, Package, Smartphone, BarChart3,
+  RotateCcw, Wallet, CreditCard, Package, Smartphone, BarChart3, Banknote, MinusCircle, Scale, Store, Percent, ListChecks,
 } from "lucide-react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { PrintButton } from "@/components/PrintButton";
 import type { ExportColumn } from "@/lib/exportUtils";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import { summarizeShiftReport } from "@/lib/shiftReport";
+import { summarizeSalesByChannelAndPayment } from "@/lib/posChannelPayments";
 
 export const PosShiftReportsPage: React.FC = () => {
   const { auth } = useAuth();
@@ -60,62 +64,89 @@ export const PosShiftReportsPage: React.FC = () => {
 
   const selectedShift = shiftMode !== "all-day" ? dayShifts?.find((s: any) => s.id === shiftMode) : null;
 
-  // ── Stats for the chosen scope
-  const { data: stats, isLoading } = useQuery({
-    queryKey: ["shift-report-stats", companyId, branchId, dayStart, dayEnd, shiftMode],
+  const SALE_COLS = "id, total_amount, payment_method, status, shift_id, created_at, branch_id, channel_id, order_type, discount_amount, tax_amount, service_amount, delivery_fee";
+  const RETURN_COLS = "id, total_amount, payment_method, shift_id, created_at, branch_id";
+
+  // ── Raw rows for the chosen scope
+  const { data: raw, isLoading } = useQuery({
+    queryKey: ["shift-report-rows", companyId, branchId, dayStart, dayEnd, shiftMode, selectedShift?.id ?? null, selectedShift?.closed_at ?? null],
     queryFn: async () => {
-      const empty = { totalSales: 0, invoiceCount: 0, avgInvoice: 0, itemsCount: 0, cashSales: 0, visaSales: 0, instapaySales: 0, vodafoneSales: 0, returnsCash: 0, returnsVisa: 0, returnsInstapay: 0, returnsVodafone: 0, returnsTotal: 0, netSales: 0 };
+      const salesBase = () => {
+        let q = supabase.from("pos_sales").select(SALE_COLS).eq("company_id", companyId!).eq("status", "مكتمل");
+        if (branchId !== "all") q = q.eq("branch_id", branchId);
+        return q;
+      };
+      const returnsBase = () => {
+        let q = supabase.from("pos_returns").select(RETURN_COLS).eq("company_id", companyId!);
+        if (branchId !== "all") q = q.eq("branch_id", branchId);
+        return q;
+      };
 
-      let salesQ = supabase.from("pos_sales")
-        .select("id, total_amount, payment_method, status, shift_id, created_at, branch_id")
-        .eq("company_id", companyId!).eq("status", "مكتمل");
-      let returnsQ = supabase.from("pos_returns")
-        .select("id, total_amount, payment_method, shift_id, created_at, branch_id")
-        .eq("company_id", companyId!);
-
-      if (branchId !== "all") {
-        salesQ = salesQ.eq("branch_id", branchId);
-        returnsQ = returnsQ.eq("branch_id", branchId);
-      }
-
+      let sales: any[] = [];
+      let returns: any[] = [];
       if (shiftMode === "all-day") {
-        salesQ = salesQ.gte("created_at", dayStart).lte("created_at", dayEnd);
-        returnsQ = returnsQ.gte("created_at", dayStart).lte("created_at", dayEnd);
-        const [salesRes, retRes] = await Promise.all([salesQ, returnsQ]);
-        if (salesRes.error) throw salesRes.error;
-        if (retRes.error) throw retRes.error;
-        const items = await countItems((salesRes.data || []).map((s: any) => s.id));
-        return calcStats(salesRes.data || [], retRes.data || [], items);
+        [sales, returns] = await Promise.all([
+          fetchAllRows<any>((from, to) => salesBase().gte("created_at", dayStart).lte("created_at", dayEnd).order("id").range(from, to)),
+          fetchAllRows<any>((from, to) => returnsBase().gte("created_at", dayStart).lte("created_at", dayEnd).order("id").range(from, to)),
+        ]);
+      } else {
+        if (!selectedShift) return { sales: [], returns: [], itemsCount: 0 };
+        const shiftStart = selectedShift.opened_at;
+        const shiftEnd = selectedShift.closed_at || new Date().toISOString();
+        const [bySales, fbSales, byRet, fbRet] = await Promise.all([
+          fetchAllRows<any>((from, to) => salesBase().eq("shift_id", selectedShift.id).order("id").range(from, to)),
+          fetchAllRows<any>((from, to) => salesBase().is("shift_id", null).gte("created_at", shiftStart).lte("created_at", shiftEnd).order("id").range(from, to)),
+          fetchAllRows<any>((from, to) => returnsBase().eq("shift_id", selectedShift.id).order("id").range(from, to)),
+          fetchAllRows<any>((from, to) => returnsBase().is("shift_id", null).gte("created_at", shiftStart).lte("created_at", shiftEnd).order("id").range(from, to)),
+        ]);
+        sales = [...bySales, ...fbSales];
+        returns = [...byRet, ...fbRet];
       }
-
-      if (!selectedShift) return empty;
-      const shiftStart = selectedShift.opened_at;
-      const shiftEnd = selectedShift.closed_at || new Date().toISOString();
-
-      const byShiftSales = await salesQ.eq("shift_id", selectedShift.id);
-      let fbSalesQ = supabase.from("pos_sales")
-        .select("id, total_amount, payment_method, status, branch_id")
-        .eq("company_id", companyId!).eq("status", "مكتمل")
-        .is("shift_id", null).gte("created_at", shiftStart).lte("created_at", shiftEnd);
-      if (branchId !== "all") fbSalesQ = fbSalesQ.eq("branch_id", branchId);
-      const fbSales = await fbSalesQ;
-
-      const salesData = [...(byShiftSales.data || []), ...(fbSales.data || [])];
-
-      const byShiftRet = await returnsQ.eq("shift_id", selectedShift.id);
-      let fbRetQ = supabase.from("pos_returns")
-        .select("id, total_amount, payment_method, branch_id")
-        .eq("company_id", companyId!).is("shift_id", null)
-        .gte("created_at", shiftStart).lte("created_at", shiftEnd);
-      if (branchId !== "all") fbRetQ = fbRetQ.eq("branch_id", branchId);
-      const fbRet = await fbRetQ;
-
-      const returnsData = [...(byShiftRet.data || []), ...(fbRet.data || [])];
-      const items = await countItems(salesData.map((s: any) => s.id));
-      return calcStats(salesData, returnsData, items);
+      const itemsCount = await countItems(sales.map((s: any) => s.id));
+      return { sales, returns, itemsCount };
     },
     enabled: !!companyId,
   });
+
+  // ── Shifts in scope + their expenses
+  const scopeShifts = useMemo(
+    () => (shiftMode === "all-day" ? (dayShifts || []) : selectedShift ? [selectedShift] : []),
+    [shiftMode, dayShifts, selectedShift],
+  );
+  const scopeShiftIds = useMemo(() => scopeShifts.map((s: any) => s.id), [scopeShifts]);
+
+  const { data: expenses = [] } = useQuery({
+    queryKey: ["shift-report-expenses", companyId, scopeShiftIds],
+    queryFn: async () => {
+      if (!scopeShiftIds.length) return [];
+      return fetchAllRows<any>((from, to) =>
+        supabase.from("pos_shift_expenses").select("id, shift_id, description, amount, created_at")
+          .eq("company_id", companyId!).in("shift_id", scopeShiftIds).order("created_at").order("id").range(from, to));
+    },
+    enabled: !!companyId,
+  });
+
+  const { data: channels = [] } = useQuery({
+    queryKey: ["shift-report-channels", companyId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("pos_channels").select("id, name, sort_order").eq("company_id", companyId!);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!companyId,
+  });
+
+  const stats = useMemo(() => ({
+    ...summarizeShiftReport({ sales: raw?.sales || [], returns: raw?.returns || [], expenses, shifts: scopeShifts as any[] }),
+    itemsCount: raw?.itemsCount || 0,
+  }), [raw, expenses, scopeShifts]);
+
+  const channelRows = useMemo(() => summarizeSalesByChannelAndPayment(raw?.sales || [], channels as any[]), [raw, channels]);
+  const shiftLabel = (id: string | null | undefined) => {
+    const sh: any = scopeShifts.find((x: any) => x.id === id);
+    return sh ? (sh.shift_name || sh.shift_number || `شيفت ${format(new Date(sh.opened_at), "HH:mm")}`) : "—";
+  };
+  const money = (v: number | null | undefined) => (v == null ? "—" : `${v.toFixed(2)} EGP`);
 
   // Reset shift when day/branch changes if the selected shift no longer exists
   React.useEffect(() => {
@@ -135,27 +166,69 @@ export const PosShiftReportsPage: React.FC = () => {
   const exportColumns: ExportColumn[] = [
     { key: "label", label: "البيان" },
     { key: "value", label: "القيمة" },
+    { key: "details", label: "تفاصيل" },
   ];
 
   const exportRows = useMemo(() => {
-    const s = stats || {} as any;
-    return [
-      { label: "إجمالي الشيفت", value: `${(s.totalSales || 0).toFixed(2)} EGP` },
-      { label: "المرتجعات", value: `${(s.returnsTotal || 0).toFixed(2)} EGP` },
-      { label: "صافي المبيعات", value: `${(s.netSales || 0).toFixed(2)} EGP` },
-      { label: "عدد الفواتير", value: `${s.invoiceCount || 0}` },
-      { label: "عدد الأصناف", value: `${(s.itemsCount || 0).toFixed(0)}` },
-      { label: "متوسط الفاتورة", value: `${(s.avgInvoice || 0).toFixed(2)} EGP` },
-      { label: "كاش", value: `${(s.cashSales || 0).toFixed(2)} EGP` },
-      { label: "فيزا", value: `${(s.visaSales || 0).toFixed(2)} EGP` },
-      { label: "انستا باي", value: `${(s.instapaySales || 0).toFixed(2)} EGP` },
-      { label: "فودافون كاش", value: `${(s.vodafoneSales || 0).toFixed(2)} EGP` },
-      { label: "مرتجعات كاش", value: `${(s.returnsCash || 0).toFixed(2)} EGP` },
-      { label: "مرتجعات فيزا", value: `${(s.returnsVisa || 0).toFixed(2)} EGP` },
-      { label: "مرتجعات انستا باي", value: `${(s.returnsInstapay || 0).toFixed(2)} EGP` },
-      { label: "مرتجعات فودافون كاش", value: `${(s.returnsVodafone || 0).toFixed(2)} EGP` },
+    const s = stats;
+    const section = (label: string) => ({ label: `■ ${label}`, value: "", details: "" });
+    const row = (label: string, value: string, details = "") => ({ label, value, details });
+    const rows = [
+      section("ملخص المبيعات"),
+      row("إجمالي المبيعات", money(s.totalSales), `${s.invoiceCount} فاتورة`),
+      row("المرتجعات", money(s.returnsTotal)),
+      row("صافي المبيعات", money(s.netSales)),
+      row("المصروفات", money(s.expensesTotal), `${expenses.length} بند`),
+      row("الصافي بعد المصروفات", money(s.netAfterExpenses)),
+      row("عدد الأصناف المباعة", s.itemsCount.toFixed(0)),
+      row("متوسط الفاتورة", money(s.avgInvoice)),
+      section("المبيعات حسب طريقة الدفع"),
+      row("كاش", money(s.cashSales)),
+      row("فيزا", money(s.visaSales)),
+      row("انستا باي", money(s.instapaySales)),
+      row("فودافون كاش", money(s.vodafoneSales)),
+      ...(Math.abs(s.otherSales) > 0.005 ? [row("طرق أخرى", money(s.otherSales))] : []),
+      section("المرتجعات حسب طريقة الدفع"),
+      row("كاش", money(s.returnsCash)),
+      row("فيزا", money(s.returnsVisa)),
+      row("انستا باي", money(s.returnsInstapay)),
+      row("فودافون كاش", money(s.returnsVodafone)),
+      ...(Math.abs(s.returnsOther) > 0.005 ? [row("طرق أخرى", money(s.returnsOther))] : []),
+      section("تسوية الدرج النقدي"),
+      row("رصيد أول الشيفت", money(s.openingCash)),
+      row("(+) مبيعات كاش", money(s.cashSales)),
+      row("(-) مرتجعات كاش", money(s.returnsCash)),
+      row("(-) المصروفات", money(s.expensesTotal)),
+      row("المتوقع في الدرج", money(s.expectedCash)),
+      row("النقدية الفعلية", money(s.actualCash), s.actualCash == null ? "لم يُغلق الشيفت بعد" : ""),
+      row("العجز / الزيادة", money(s.variance)),
+      section("الخصومات والضريبة والخدمة"),
+      row("الخصومات", money(s.discountTotal)),
+      row("الضريبة", money(s.taxTotal)),
+      row("الخدمة", money(s.serviceTotal)),
+      row("رسوم التوصيل", money(s.deliveryTotal)),
+      section("المبيعات حسب نوع الطلب"),
+      ...s.orderTypes.map((o) => row(o.type, money(o.total), `${o.count} فاتورة`)),
+      section("المبيعات حسب القناة وطريقة الدفع"),
+      ...channelRows.flatMap((c) => [
+        row(c.channelName, money(c.total), `${c.count} فاتورة`),
+        ...c.methods.map((m) => row(`   ${c.channelName} — ${m.method}`, money(m.total), `${m.count} فاتورة`)),
+      ]),
+      section("المصروفات"),
+      ...expenses.map((e: any) => row(e.description || "—", money(Number(e.amount) || 0), `${shiftLabel(e.shift_id)} — ${format(new Date(e.created_at), "HH:mm")}`)),
+      section("الشيفتات"),
+      ...scopeShifts.map((sh: any) => {
+        const p = s.perShift.find((x) => x.id === sh.id);
+        return row(
+          `${shiftLabel(sh.id)} — ${sh.opened_by || "—"}`,
+          money(p?.sales ?? 0),
+          `${format(new Date(sh.opened_at), "HH:mm")}${sh.closed_at ? " → " + format(new Date(sh.closed_at), "HH:mm") : " (مفتوح)"} | مصروفات ${money(p?.expenses ?? 0)} | فرق ${money(p?.variance)}`,
+        );
+      }),
     ];
-  }, [stats]);
+    return rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, channelRows, expenses, scopeShifts]);
 
   const filters = [
     { label: "التاريخ", value: format(date, "yyyy-MM-dd") },
@@ -167,16 +240,15 @@ export const PosShiftReportsPage: React.FC = () => {
 
   // ── KPI cards config
   const kpis = [
-    { icon: DollarSign, label: shiftMode === "all-day" ? "إجمالي اليوم" : "إجمالي الشيفت", value: stats?.totalSales, tone: "primary", suffix: "EGP" },
-    { icon: RotateCcw, label: "المرتجعات", value: stats?.returnsTotal, tone: "destructive", suffix: "EGP" },
-    { icon: TrendingUp, label: "صافي المبيعات", value: stats?.netSales, tone: "emerald", suffix: "EGP" },
-    { icon: Receipt, label: "عدد الفواتير", value: stats?.invoiceCount, tone: "accent", suffix: "" },
-    { icon: Package, label: "عدد الأصناف", value: stats?.itemsCount, tone: "violet", suffix: "" },
-    { icon: BarChart3, label: "متوسط الفاتورة", value: stats?.avgInvoice, tone: "secondary", suffix: "EGP" },
-    { icon: Wallet, label: "كاش", value: stats?.cashSales, tone: "emerald", suffix: "EGP" },
-    { icon: CreditCard, label: "فيزا", value: stats?.visaSales, tone: "blue", suffix: "EGP" },
-    { icon: Smartphone, label: "انستا باي", value: stats?.instapaySales, tone: "violet", suffix: "EGP" },
-    { icon: Smartphone, label: "فودافون كاش", value: stats?.vodafoneSales, tone: "destructive", suffix: "EGP" },
+    { icon: DollarSign, label: shiftMode === "all-day" ? "إجمالي اليوم" : "إجمالي الشيفت", value: stats.totalSales, tone: "primary", suffix: "EGP" },
+    { icon: RotateCcw, label: "المرتجعات", value: stats.returnsTotal, tone: "destructive", suffix: "EGP" },
+    { icon: TrendingUp, label: "صافي المبيعات", value: stats.netSales, tone: "emerald", suffix: "EGP" },
+    { icon: MinusCircle, label: "المصروفات", value: stats.expensesTotal, tone: "destructive", suffix: "EGP" },
+    { icon: Scale, label: "الصافي بعد المصروفات", value: stats.netAfterExpenses, tone: "emerald", suffix: "EGP" },
+    { icon: Banknote, label: "المتوقع في الدرج", value: stats.expectedCash, tone: "blue", suffix: "EGP" },
+    { icon: Receipt, label: "عدد الفواتير", value: stats.invoiceCount, tone: "accent", suffix: "" },
+    { icon: Package, label: "عدد الأصناف", value: stats.itemsCount, tone: "violet", suffix: "" },
+    { icon: BarChart3, label: "متوسط الفاتورة", value: stats.avgInvoice, tone: "secondary", suffix: "EGP" },
   ];
 
   const toneStyles: Record<string, { bg: string; text: string; ring: string }> = {
@@ -200,7 +272,7 @@ export const PosShiftReportsPage: React.FC = () => {
                 تقارير الشيفتات
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-1">
-                تقرير كامل بأداء الشيفت أو اليوم — مبيعات، مرتجعات، ووسائل الدفع
+                تقرير شامل للشيفت أو اليوم — مبيعات، مرتجعات، مصروفات، تسوية الدرج، القنوات، وقائمة الشيفتات
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -264,7 +336,7 @@ export const PosShiftReportsPage: React.FC = () => {
           </div>
 
           {/* KPI grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
             {kpis.map((k, i) => {
               const t = toneStyles[k.tone] || toneStyles.primary;
               const raw = Number(k.value || 0);
@@ -306,6 +378,7 @@ export const PosShiftReportsPage: React.FC = () => {
                 <PayRow label="فيزا" value={stats?.visaSales || 0} icon={CreditCard} color="text-blue-400" />
                 <PayRow label="انستا باي" value={stats?.instapaySales || 0} icon={Smartphone} color="text-violet-400" />
                 <PayRow label="فودافون كاش" value={stats?.vodafoneSales || 0} icon={Smartphone} color="text-destructive" />
+                {Math.abs(stats.otherSales) > 0.005 && <PayRow label="طرق أخرى" value={stats.otherSales} icon={Wallet} color="text-muted-foreground" />}
                 <div className="pt-2 mt-2 border-t border-border/50 flex items-center justify-between font-bold">
                   <span>الإجمالي</span>
                   <span>{(stats?.totalSales || 0).toFixed(2)} EGP</span>
@@ -324,6 +397,7 @@ export const PosShiftReportsPage: React.FC = () => {
                 <PayRow label="فيزا" value={stats?.returnsVisa || 0} icon={CreditCard} color="text-blue-400" />
                 <PayRow label="انستا باي" value={stats?.returnsInstapay || 0} icon={Smartphone} color="text-violet-400" />
                 <PayRow label="فودافون كاش" value={stats?.returnsVodafone || 0} icon={Smartphone} color="text-destructive" />
+                {Math.abs(stats.returnsOther) > 0.005 && <PayRow label="طرق أخرى" value={stats.returnsOther} icon={Wallet} color="text-muted-foreground" />}
                 <div className="pt-2 mt-2 border-t border-border/50 flex items-center justify-between font-bold">
                   <span>الإجمالي</span>
                   <span>{(stats?.returnsTotal || 0).toFixed(2)} EGP</span>
@@ -331,6 +405,191 @@ export const PosShiftReportsPage: React.FC = () => {
               </CardContent>
             </Card>
           </div>
+
+          {/* Drawer reconciliation + charges */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="border-blue-500/20">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Banknote className="h-4 w-4 text-blue-400" />
+                  تسوية الدرج النقدي
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <PayRow label="رصيد أول الشيفت" value={stats.openingCash} icon={Wallet} color="text-muted-foreground" />
+                <PayRow label="(+) مبيعات كاش" value={stats.cashSales} icon={TrendingUp} color="text-emerald-500" />
+                <PayRow label="(-) مرتجعات كاش" value={stats.returnsCash} icon={RotateCcw} color="text-destructive" />
+                <PayRow label="(-) المصروفات" value={stats.expensesTotal} icon={MinusCircle} color="text-destructive" />
+                <div className="pt-2 mt-2 border-t border-border/50 space-y-1.5">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>المتوقع في الدرج</span>
+                    <span>{money(stats.expectedCash)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">النقدية الفعلية</span>
+                    <span className="font-semibold">{stats.actualCash == null ? "لم يُغلق بعد" : money(stats.actualCash)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-bold">
+                    <span>العجز / الزيادة</span>
+                    <span className={cn(stats.variance == null ? "text-muted-foreground" : stats.variance < 0 ? "text-destructive" : "text-emerald-500")}>
+                      {money(stats.variance)}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Percent className="h-4 w-4 text-primary" />
+                  الخصومات والرسوم ونوع الطلب
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <PayRow label="الخصومات" value={stats.discountTotal} icon={Percent} color="text-destructive" />
+                <PayRow label="الضريبة" value={stats.taxTotal} icon={Receipt} color="text-blue-400" />
+                <PayRow label="الخدمة" value={stats.serviceTotal} icon={Receipt} color="text-violet-400" />
+                <PayRow label="رسوم التوصيل" value={stats.deliveryTotal} icon={Package} color="text-muted-foreground" />
+                <div className="pt-2 mt-2 border-t border-border/50 space-y-1">
+                  {stats.orderTypes.length === 0 && <p className="text-xs text-muted-foreground text-center py-1">لا توجد مبيعات</p>}
+                  {stats.orderTypes.map((o) => (
+                    <div key={o.type} className="flex items-center justify-between py-1 px-2">
+                      <span className="text-muted-foreground">{o.type} <span className="text-xs">({o.count} فاتورة)</span></span>
+                      <span className="font-semibold">{money(o.total)}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Channels x payment methods */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Store className="h-4 w-4 text-primary" />
+                المبيعات حسب القناة وطريقة السداد
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {channelRows.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-3">لا توجد مبيعات</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {channelRows.map((c) => (
+                    <div key={c.channelId ?? "none"} className="rounded-lg border border-border/50 p-3 text-sm">
+                      <div className="flex items-center justify-between font-bold pb-2 mb-2 border-b border-border/50">
+                        <span>{c.channelName} <span className="text-xs font-normal text-muted-foreground">({c.count} فاتورة)</span></span>
+                        <span>{money(c.total)}</span>
+                      </div>
+                      {c.methods.map((m) => (
+                        <div key={m.method} className="flex items-center justify-between py-0.5 text-muted-foreground">
+                          <span>{m.method} <span className="text-xs">({m.count})</span></span>
+                          <span className="font-medium text-foreground">{money(m.total)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Expenses */}
+          <Card className="border-destructive/20">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2"><MinusCircle className="h-4 w-4 text-destructive" /> مصروفات الشيفت</span>
+                <span className="font-bold">{money(stats.expensesTotal)}</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {expenses.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-3">لا توجد مصروفات مسجلة</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-right">البيان</TableHead>
+                        <TableHead className="text-right">الشيفت</TableHead>
+                        <TableHead className="text-right">الوقت</TableHead>
+                        <TableHead className="text-right">المبلغ</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {expenses.map((e: any) => (
+                        <TableRow key={e.id}>
+                          <TableCell className="text-right">{e.description || "—"}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap">{shiftLabel(e.shift_id)}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap">{format(new Date(e.created_at), "HH:mm")}</TableCell>
+                          <TableCell className="text-right font-semibold whitespace-nowrap">{money(Number(e.amount) || 0)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Shifts list */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <ListChecks className="h-4 w-4 text-primary" />
+                الشيفتات
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {scopeShifts.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-3">لا توجد شيفتات في هذا اليوم</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-right">الشيفت</TableHead>
+                        <TableHead className="text-right">الكاشير</TableHead>
+                        <TableHead className="text-right">الفتح</TableHead>
+                        <TableHead className="text-right">الإغلاق</TableHead>
+                        <TableHead className="text-right">رصيد أول</TableHead>
+                        <TableHead className="text-right">المبيعات</TableHead>
+                        <TableHead className="text-right">المصروفات</TableHead>
+                        <TableHead className="text-right">المتوقع</TableHead>
+                        <TableHead className="text-right">الفعلي</TableHead>
+                        <TableHead className="text-right">الفرق</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {scopeShifts.map((sh: any) => {
+                        const p = stats.perShift.find((x) => x.id === sh.id);
+                        return (
+                          <TableRow key={sh.id}>
+                            <TableCell className="text-right whitespace-nowrap font-medium">{shiftLabel(sh.id)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{sh.opened_by || "—"}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{format(new Date(sh.opened_at), "HH:mm")}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              {sh.closed_at ? format(new Date(sh.closed_at), "HH:mm") : <Badge variant="outline" className="text-emerald-500 border-emerald-500/40">مفتوح</Badge>}
+                            </TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{money(p?.openingCash ?? 0)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap font-semibold">{money(p?.sales ?? 0)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{money(p?.expenses ?? 0)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{money(p?.expectedCash)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{money(p?.actualCash)}</TableCell>
+                            <TableCell className={cn("text-right whitespace-nowrap font-semibold", p?.variance == null ? "" : p.variance < 0 ? "text-destructive" : "text-emerald-500")}>
+                              {money(p?.variance)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </CardContent>
       </Card>
     </div>
@@ -348,26 +607,14 @@ const PayRow: React.FC<{ label: string; value: number; icon: React.ElementType; 
 );
 
 async function countItems(saleIds: string[]): Promise<number> {
-  if (!saleIds.length) return 0;
-  const { data } = await supabase.from("pos_sale_items").select("quantity").in("sale_id", saleIds);
-  return (data || []).reduce((s: number, r: any) => s + Number(r.quantity || 0), 0);
-}
-
-function calcStats(sales: any[], returns: any[], itemsCount: number) {
-  const totalSales = sales.reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const invoiceCount = sales.length;
-  const avgInvoice = invoiceCount > 0 ? totalSales / invoiceCount : 0;
-  const cashSales = sales.filter(s => s.payment_method === "كاش").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const visaSales = sales.filter(s => s.payment_method === "فيزا" || s.payment_method === "visa").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const instapaySales = sales.filter(s => s.payment_method === "انستا باي").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const vodafoneSales = sales.filter(s => s.payment_method === "فودافون كاش").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const returnsCash = returns.filter(r => r.payment_method === "كاش").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const returnsVisa = returns.filter(r => r.payment_method === "فيزا" || r.payment_method === "visa").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const returnsInstapay = returns.filter(r => r.payment_method === "انستا باي").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const returnsVodafone = returns.filter(r => r.payment_method === "فودافون كاش").reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const returnsTotal = returns.reduce((s, r) => s + Number(r.total_amount || 0), 0);
-  const netSales = totalSales - returnsTotal;
-  return { totalSales, invoiceCount, avgInvoice, itemsCount, cashSales, visaSales, instapaySales, vodafoneSales, returnsCash, returnsVisa, returnsInstapay, returnsVodafone, returnsTotal, netSales };
+  let total = 0;
+  for (let i = 0; i < saleIds.length; i += 200) {
+    const chunk = saleIds.slice(i, i + 200);
+    const rows = await fetchAllRows<any>((from, to) =>
+      supabase.from("pos_sale_items").select("id, quantity").in("sale_id", chunk).order("id").range(from, to));
+    total += rows.reduce((s: number, r: any) => s + Number(r.quantity || 0), 0);
+  }
+  return total;
 }
 
 export default PosShiftReportsPage;

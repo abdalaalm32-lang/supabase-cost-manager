@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { sortByCode } from "@/lib/shiftReport";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -86,6 +87,7 @@ export const StockItemsTab: React.FC = () => {
       if (error) throw error;
       return data;
     },
+    select: sortByCode,
     enabled: !!companyId,
   });
 
@@ -100,6 +102,7 @@ export const StockItemsTab: React.FC = () => {
       if (error) throw error;
       return data;
     },
+    select: sortByCode,
     enabled: !!companyId,
   });
 

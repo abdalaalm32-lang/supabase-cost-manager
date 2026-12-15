@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
+import { appendDetailWorksheet, formatReportDetailValue, type ReportDetailSection } from "@/lib/reportDetailSections";
 
 export interface ExportColumn {
   key: string;
@@ -18,6 +19,7 @@ export interface ExportOptions {
   headerGroups?: { label: string; colSpan: number }[];
   /** Optional filter chips to render under the title (branch, date range, etc.) */
   filters?: { label: string; value: string }[];
+  detailSections?: ReportDetailSection[];
   /** Mark rows as "group-total" or "grand-total" via a __rowType field */
 }
 
@@ -57,7 +59,7 @@ async function loadFontBase64(url: string): Promise<string> {
 }
 
 // ─── Excel Export ───────────────────────────────────────────────────
-export async function exportToExcel({ title, filename, columns, data, headerGroups, filters }: ExportOptions) {
+export async function exportToExcel({ title, filename, columns, data, headerGroups, filters, detailSections }: ExportOptions) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "FOODEXA";
   const ws = wb.addWorksheet(title.substring(0, 31));
@@ -188,12 +190,13 @@ export async function exportToExcel({ title, filename, columns, data, headerGrou
   footerCell.alignment = { horizontal: "center", vertical: "middle" };
   footerRow.height = 20;
 
+  appendDetailWorksheet(wb, detailSections);
   const buffer = await wb.xlsx.writeBuffer();
   saveAs(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${filename}.xlsx`);
 }
 
 // ─── PDF Export ─────────────────────────────────────────────────────
-export async function exportToPDF({ title, filename, columns, data, headerGroups, filters }: ExportOptions) {
+export async function exportToPDF({ title, filename, columns, data, headerGroups, filters, detailSections }: ExportOptions) {
   const doc = new jsPDF({
     orientation: columns.length > 5 ? "landscape" : "portrait",
     unit: "mm",
@@ -392,5 +395,32 @@ export async function exportToPDF({ title, filename, columns, data, headerGroups
     },
   });
 
+  const footerPages = new Set(Array.from({ length: doc.getNumberOfPages() }, (_, i) => i + 1));
+  for (const section of detailSections ?? []) {
+    let startY = ((doc as any).lastAutoTable?.finalY ?? tableStartY) + 12;
+    if (startY > pageHeight - 40) { doc.addPage(); startY = 20; }
+    doc.setFont(fontName, "bold");
+    doc.setFontSize(10);
+    doc.text(processArabicText(section.title), pageWidth - 8, startY - 4, { align: "right" });
+    const cols = [...section.columns].reverse();
+    autoTable(doc, {
+      startY,
+      head: [cols.map(c => processArabicText(c.label))],
+      body: section.data.map(row => cols.map(c => processArabicText(formatReportDetailValue(row[c.key])))),
+      theme: "grid",
+      rowPageBreak: "avoid",
+      styles: { font: fontName, fontSize: 8, halign: "center", cellPadding: 2, textColor: BLACK, lineColor: BLACK, lineWidth: 0.1 },
+      headStyles: { font: fontName, fontStyle: "bold", fillColor: LIGHT_GRAY, textColor: BLACK },
+      margin: { top: 20, bottom: 14, left: 8, right: 8 },
+      didDrawPage: () => {
+        const page = doc.getCurrentPageInfo().pageNumber;
+        if (footerPages.has(page)) return;
+        footerPages.add(page);
+        doc.setFont(fontName, "normal");
+        doc.setFontSize(7);
+        doc.text("Powered by Mohamed Abdel Aal", 8, pageHeight - 5);
+      },
+    });
+  }
   doc.save(`${filename}.pdf`);
 }

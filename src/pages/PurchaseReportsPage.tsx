@@ -1,3 +1,4 @@
+import { appendDetailWorksheet, detailSectionsHTML, escapeReportText, type ReportDetailSection } from "@/lib/reportDetailSections";
 import React, { useState, useMemo, useRef } from "react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { PrintButton } from "@/components/PrintButton";
@@ -317,6 +318,19 @@ export const PurchaseReportsPage: React.FC = () => {
   }, [purchaseItems, branches, warehouses, dateFrom, dateTo, supplierFilter, locationFilter, locationType]);
 
 
+  const receiptSections: ReportDetailSection[] = filteredData.map(item => ({
+    title: `تفاصيل الاستلامات — ${item.code ?? "—"} — ${item.name}`,
+    columns: [
+      { key: "date", label: "التاريخ" }, { key: "invoice", label: "رقم الفاتورة" },
+      { key: "supplier", label: "المورد" }, { key: "location", label: "الموقع المستلم" },
+      { key: "qty", label: "الكمية" }, { key: "unit", label: "الوحدة" },
+      { key: "unitCost", label: "سعر الوحدة" }, { key: "total", label: "الإجمالي" },
+    ],
+    data: (receiptsByItem.get(item.id) ?? []).map(receipt => ({
+      ...receipt, date: format(new Date(receipt.date), "yyyy/MM/dd"), unit: item.unit,
+    })),
+  }));
+
   const stats = useMemo(() => {
     const totalInvoices = new Set<string>();
     const totalValue = filteredData.reduce((s, i) => s + i.totalValue, 0);
@@ -474,13 +488,13 @@ export const PurchaseReportsPage: React.FC = () => {
     filteredData.forEach((i, idx) => {
       tableRows += `<tr>
         <td>${idx + 1}</td>
-        <td>${i.code || "—"}</td>
-        <td style="text-align:right;">${i.name}</td>
-        <td style="text-align:right;">${i.categoryName}</td>
+        <td>${escapeReportText(i.code || "—")}</td>
+        <td style="text-align:right;">${escapeReportText(i.name)}</td>
+        <td style="text-align:right;">${escapeReportText(i.categoryName)}</td>
         <td>${i.purchaseCount}</td>
-        <td style="text-align:right;">${i.topSupplier} (${i.topSupplierCount})</td>
+        <td style="text-align:right;">${escapeReportText(i.topSupplier)} (${i.topSupplierCount})</td>
         <td>${fmt(i.totalQty)}</td>
-        <td>${i.unit}</td>
+        <td>${escapeReportText(i.unit)}</td>
         <td>${fmt(i.standardCost)}</td>
         <td>${fmt(i.avgCost)}</td>
         <td style="color:#000;font-weight:bold;">${i.priceDiff > 0 ? "+" : ""}${fmt(i.priceDiff)}</td>
@@ -505,6 +519,8 @@ export const PurchaseReportsPage: React.FC = () => {
   th, td { border: 1px solid #000; padding: 4px 5px; font-size: 10px; text-align: center; }
   thead th { background: #f0f0f0; font-weight: bold; font-size: 10px; }
   tbody tr { page-break-inside: avoid; }
+  h2 { break-after: avoid; }
+  thead { display: table-header-group; }
   .footer { text-align: center; font-size: 9px; margin-top: 10px; border-top: 1px solid #000; padding-top: 5px; }
   @media print { body { padding: 0; } }
 </style></head><body>
@@ -515,7 +531,7 @@ export const PurchaseReportsPage: React.FC = () => {
       <p>FOODEXA • ${dateStr}</p>
     </div>
   </div>
-  <div class="filters">${filtersLine()}</div>
+  <div class="filters">${escapeReportText(filtersLine())}</div>
   <div class="kpi-grid">
     ${kpiCard("عدد الفواتير", String(stats.invoiceCount))}
     ${kpiCard("إجمالي قيمة المشتريات", fmt(stats.totalInvoiceValue))}
@@ -530,17 +546,17 @@ export const PurchaseReportsPage: React.FC = () => {
     </tr></thead>
     <tbody>${tableRows || `<tr><td colspan="12" style="padding:20px;">لا توجد بيانات</td></tr>`}</tbody>
   </table>
+  ${detailSectionsHTML(receiptSections)}
   <div class="footer">Powered by Mohamed Abdel Aal</div>
 </body></html>`;
   };
 
   const handleFullPrint = async () => {
+    const w = window.open("", "_blank");
+    if (!w) { toast.error("يرجى السماح بفتح نافذة الطباعة"); return; }
     setExporting("print");
     try {
-      const charts = await captureAllCharts();
-      const html = buildCleanReportHTML(charts);
-      const w = window.open("", "_blank");
-      if (!w) return;
+      const html = buildCleanReportHTML({ monthly: null, category: null, topItems: null, priceDiff: null });
       w.document.write(html + `<script>window.onload=function(){setTimeout(function(){window.print();window.onafterprint=function(){window.close();};},400);};</script>`);
       w.document.close();
     } catch (e: any) {
@@ -554,8 +570,7 @@ export const PurchaseReportsPage: React.FC = () => {
     setExporting("pdf");
     let tmp: HTMLDivElement | null = null;
     try {
-      const charts = await captureAllCharts();
-      const html = buildCleanReportHTML(charts);
+      const html = buildCleanReportHTML({ monthly: null, category: null, topItems: null, priceDiff: null });
       // Render clean HTML off-screen then capture with html2canvas
       tmp = document.createElement("div");
       tmp.style.cssText = "position:fixed;left:-99999px;top:0;width:1180px;background:#fff;z-index:-1;";
@@ -579,10 +594,19 @@ export const PurchaseReportsPage: React.FC = () => {
       } else {
         const pageInnerH = pageH - margin * 2;
         const sliceHpx = (pageInnerH * canvas.width) / imgW;
+        const rootTop = tmp.getBoundingClientRect().top;
+        const scale = canvas.width / tmp.getBoundingClientRect().width;
+        const rowBounds = Array.from(tmp.querySelectorAll("tr, h2")).map(el => {
+          const rect = el.getBoundingClientRect();
+          return { top: Math.floor((rect.top - rootTop) * scale), bottom: Math.ceil((rect.bottom - rootTop) * scale) };
+        });
         let renderedPx = 0;
         let first = true;
         while (renderedPx < canvas.height) {
-          const currentSlicePx = Math.min(sliceHpx, canvas.height - renderedPx);
+          let endPx = Math.min(renderedPx + Math.floor(sliceHpx), canvas.height);
+          const crossing = rowBounds.find(row => row.top < endPx && row.bottom > endPx && row.top > renderedPx);
+          if (crossing) endPx = crossing.top;
+          const currentSlicePx = endPx - renderedPx;
           const slice = document.createElement("canvas");
           slice.width = canvas.width;
           slice.height = currentSlicePx;
@@ -609,7 +633,6 @@ export const PurchaseReportsPage: React.FC = () => {
   const handleFullExcel = async () => {
     setExporting("excel");
     try {
-      const charts = await captureAllCharts();
       const wb = new ExcelJS.Workbook();
       wb.creator = "FOODEXA";
       const ws = wb.addWorksheet("تقرير المشتريات");
@@ -651,6 +674,7 @@ export const PurchaseReportsPage: React.FC = () => {
       // Set widths
       [12, 25, 18, 12, 22, 14, 10, 14, 14, 12, 14].forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
 
+      appendDetailWorksheet(wb, receiptSections);
       const buffer = await wb.xlsx.writeBuffer();
       saveAs(new Blob([buffer]), `تقارير_المشتريات_${format(new Date(), "yyyy-MM-dd")}.xlsx`);
     } catch (e: any) {
@@ -985,6 +1009,7 @@ export const PurchaseReportsPage: React.FC = () => {
             </CardTitle>
             <div className="flex items-center gap-2">
               <ExportButtons
+                detailSections={receiptSections}
                 data={filteredData.map((item: any) => ({ code: item.code || "—", name: item.name, category: item.categoryName, purchases: item.purchaseCount, supplier: item.topSupplier, qty: fmt(item.totalQty), unit: item.unit, stdCost: fmt(item.standardCost), avgCost: fmt(item.avgCost), diff: fmt(item.priceDiff), total: fmt(item.totalValue) }))}
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الخامة" }, { key: "category", label: "المجموعة" }, { key: "purchases", label: "عدد الشراء" }, { key: "supplier", label: "المورد الأكثر" }, { key: "qty", label: "إجمالي الكمية" }, { key: "unit", label: "الوحدة" }, { key: "stdCost", label: "التكلفة المعيارية" }, { key: "avgCost", label: "متوسط التكلفة" }, { key: "diff", label: "فرق السعر" }, { key: "total", label: "إجمالي القيمة" }]}
                 filename="تقارير_المشتريات"
@@ -997,6 +1022,8 @@ export const PurchaseReportsPage: React.FC = () => {
                 ]}
               />
               <PrintButton
+                detailSections={receiptSections}
+                landscape
                 data={filteredData.map((item: any) => ({ code: item.code || "—", name: item.name, category: item.categoryName, purchases: item.purchaseCount, supplier: item.topSupplier, qty: fmt(item.totalQty), unit: item.unit, stdCost: fmt(item.standardCost), avgCost: fmt(item.avgCost), diff: fmt(item.priceDiff), total: fmt(item.totalValue) }))}
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الخامة" }, { key: "category", label: "المجموعة" }, { key: "purchases", label: "عدد الشراء" }, { key: "supplier", label: "المورد الأكثر" }, { key: "qty", label: "إجمالي الكمية" }, { key: "unit", label: "الوحدة" }, { key: "stdCost", label: "التكلفة المعيارية" }, { key: "avgCost", label: "متوسط التكلفة" }, { key: "diff", label: "فرق السعر" }, { key: "total", label: "إجمالي القيمة" }]}
                 title="تقارير المشتريات"

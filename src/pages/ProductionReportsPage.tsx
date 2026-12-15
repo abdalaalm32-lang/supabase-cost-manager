@@ -1,3 +1,4 @@
+import type { ReportDetailSection } from "@/lib/reportDetailSections";
 import React, { useState, useMemo } from "react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { PrintButton } from "@/components/PrintButton";
@@ -229,6 +230,19 @@ export const ProductionReportsPage: React.FC = () => {
     for (const [, arr] of m) arr.sort((a, b) => b.date.localeCompare(a.date));
     return m;
   }, [productionRecords, branches, warehouses, dateFrom, dateTo, locationFilter, locationType]);
+
+  const productionSections: ReportDetailSection[] = processedData.map(item => ({
+    title: `تفاصيل عمليات الإنتاج — ${item.code ?? "—"} — ${item.name}`,
+    columns: [
+      { key: "date", label: "التاريخ" }, { key: "recordNumber", label: "رقم العملية" },
+      { key: "producedQty", label: "الكمية المنتجة" }, { key: "unit", label: "الوحدة" },
+      { key: "unitCost", label: "تكلفة الوحدة" }, { key: "totalCost", label: "إجمالي التكلفة" },
+      { key: "location", label: "الموقع" },
+    ],
+    data: (productionDetailsByItem.get(item.productId) ?? []).map(detail => ({
+      ...detail, date: format(new Date(detail.date), "yyyy/MM/dd"), unit: item.stockUnit,
+    })),
+  }));
 
   // Stats
   const stats = useMemo(() => {
@@ -571,6 +585,7 @@ export const ProductionReportsPage: React.FC = () => {
             </CardTitle>
             <div className="flex items-center gap-2">
               <ExportButtons
+                detailSections={productionSections}
                 data={processedData.map((item: any) => ({ code: item.code || "—", name: item.name, category: item.catName, count: item.productionCount, qty: fmt(item.totalProducedQty), stock: fmt(item.currentStock), unit: item.stockUnit, avgCost: fmt(item.avgCost), totalCost: fmt(item.totalProductionCost), lastDate: item.lastProductionDate }))}
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الصنف" }, { key: "category", label: "المجموعة" }, { key: "count", label: "كثافة الإنتاج" }, { key: "qty", label: "إجمالي الكمية" }, { key: "stock", label: "الرصيد الحالي" }, { key: "unit", label: "الوحدة" }, { key: "avgCost", label: "متوسط التكلفة" }, { key: "totalCost", label: "إجمالي تكلفة الإنتاج" }, { key: "lastDate", label: "آخر تاريخ" }]}
                 filename="تقارير_الإنتاج"
@@ -582,6 +597,13 @@ export const ProductionReportsPage: React.FC = () => {
                 ]}
               />
               <PrintButton
+                detailSections={productionSections}
+                landscape
+                filters={[
+                  { label: locationType === "branch" ? "الفرع" : "المخزن", value: locationFilter === "all" ? "الكل" : ((locationType === "branch" ? branches : warehouses).find((l: any) => l.id === locationFilter)?.name ?? "—") },
+                  { label: "من تاريخ", value: dateFrom ? format(dateFrom, "yyyy/MM/dd") : "—" },
+                  { label: "إلى تاريخ", value: dateTo ? format(dateTo, "yyyy/MM/dd") : "—" },
+                ]}
                 data={processedData.map((item: any) => ({ code: item.code || "—", name: item.name, category: item.catName, count: item.productionCount, qty: fmt(item.totalProducedQty), stock: fmt(item.currentStock), unit: item.stockUnit, avgCost: fmt(item.avgCost), totalCost: fmt(item.totalProductionCost), lastDate: item.lastProductionDate }))}
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الصنف" }, { key: "category", label: "المجموعة" }, { key: "count", label: "كثافة الإنتاج" }, { key: "qty", label: "إجمالي الكمية" }, { key: "stock", label: "الرصيد الحالي" }, { key: "unit", label: "الوحدة" }, { key: "avgCost", label: "متوسط التكلفة" }, { key: "totalCost", label: "إجمالي تكلفة الإنتاج" }, { key: "lastDate", label: "آخر تاريخ" }]}
                 title="تقارير الإنتاج"

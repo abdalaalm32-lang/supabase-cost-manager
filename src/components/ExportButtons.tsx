@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { exportToExcel, exportToPDF, type ExportColumn } from "@/lib/exportUtils";
 import { toast } from "sonner";
+import type { ReportDetailSection } from "@/lib/reportDetailSections";
 
 interface ExportButtonsProps {
   data: Record<string, any>[];
@@ -11,6 +12,7 @@ interface ExportButtonsProps {
   title: string;
   headerGroups?: { label: string; colSpan: number }[];
   filters?: { label: string; value: string }[];
+  detailSections?: ReportDetailSection[];
 }
 
 export const ExportButtons: React.FC<ExportButtonsProps> = ({
@@ -20,6 +22,7 @@ export const ExportButtons: React.FC<ExportButtonsProps> = ({
   title,
   headerGroups,
   filters,
+  detailSections,
 }) => {
   const [loadingExcel, setLoadingExcel] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
@@ -27,7 +30,7 @@ export const ExportButtons: React.FC<ExportButtonsProps> = ({
   const handleExcel = async () => {
     setLoadingExcel(true);
     try {
-      await exportToExcel({ title, filename, columns, data, headerGroups, filters });
+      await exportToExcel({ title, filename, columns, data, headerGroups, filters, detailSections });
       toast.success("تم تصدير Excel بنجاح");
     } catch (err) {
       console.error(err);
@@ -40,7 +43,7 @@ export const ExportButtons: React.FC<ExportButtonsProps> = ({
   const handlePdf = async () => {
     setLoadingPdf(true);
     try {
-      await exportToPDF({ title, filename, columns, data, headerGroups, filters });
+      await exportToPDF({ title, filename, columns, data, headerGroups, filters, detailSections });
       toast.success("تم تصدير PDF بنجاح");
     } catch (err) {
       console.error(err);

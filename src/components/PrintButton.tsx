@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Printer, Loader2 } from "lucide-react";
 import type { ExportColumn } from "@/lib/exportUtils";
 import { FOODEXA_LIGHT_HORIZONTAL_LOGO } from "@/lib/brand";
+import { detailSectionsHTML, type ReportDetailSection } from "@/lib/reportDetailSections";
 
 interface PrintButtonProps {
   data: Record<string, any>[];
@@ -12,9 +13,10 @@ interface PrintButtonProps {
   filters?: { label: string; value: string }[];
   companyName?: string;
   landscape?: boolean;
+  detailSections?: ReportDetailSection[];
 }
 
-export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, headerGroups, filters, companyName, landscape }) => {
+export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, headerGroups, filters, companyName, landscape, detailSections }) => {
 
   const [loading, setLoading] = useState(false);
 
@@ -105,6 +107,10 @@ export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, 
     .header h1 { font-size: 18px; font-weight: bold; margin-bottom: 2px; }
     .header p { font-size: 11px; color: #000; }
     table { width: 100%; border-collapse: collapse; }
+    section th, section td { border: 1px solid #000; padding: 4px 6px; font-size: 10px; text-align: center; }
+    section h2 { break-after: avoid; }
+    tr { break-inside: avoid; }
+    thead { display: table-header-group; }
     .footer {
       text-align: center;
       margin-top: 15px;
@@ -139,6 +145,7 @@ export const PrintButton: React.FC<PrintButtonProps> = ({ data, columns, title, 
     <tbody>${tbodyHTML}</tbody>
   </table>
 
+  ${detailSectionsHTML(detailSections)}
   <div class="footer">Powered by Mohamed Abdel Aal</div>
   <script>
     (async function () {

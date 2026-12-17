@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from "react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { PrintButton } from "@/components/PrintButton";
+import type { ReportDetailSection } from "@/lib/reportDetailSections";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
@@ -289,6 +290,19 @@ export const TransferReportsPage: React.FC = () => {
     for (const [, arr] of m) arr.sort((a, b) => b.date.localeCompare(a.date));
     return m;
   }, [transferItems, stockItems, dateFrom, dateTo, sourceFilter, destFilter, categoryFilter, departmentFilter, itemDeptMap]);
+
+  const transferSections: ReportDetailSection[] = processedData.map(item => ({
+    title: `تفاصيل التحويلات — ${item.code ?? "—"} — ${item.name}`,
+    columns: [
+      { key: "date", label: "التاريخ" }, { key: "recordNumber", label: "رقم التحويل" },
+      { key: "source", label: "من" }, { key: "destination", label: "إلى" },
+      { key: "qty", label: "الكمية" }, { key: "unit", label: "الوحدة" },
+      { key: "unitCost", label: "متوسط التكلفة" }, { key: "total", label: "الإجمالي" },
+    ],
+    data: (transfersByItem.get(item.stockItemId) ?? []).map(detail => ({
+      ...detail, date: format(new Date(detail.date), "yyyy/MM/dd"), unit: item.unit,
+    })),
+  }));
 
 
   // Stats
@@ -732,6 +746,7 @@ export const TransferReportsPage: React.FC = () => {
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الصنف" }, { key: "category", label: "المجموعة" }, { key: "qty", label: "إجمالي الكمية" }, { key: "unit", label: "الوحدة" }, { key: "cost", label: "إجمالي التكلفة" }, { key: "occurrences", label: "مرات التحويل" }, { key: "lastDate", label: "آخر تحويل" }]}
                 filename="تقارير_التحويلات"
                 title="تقارير التحويلات"
+                detailSections={transferSections}
                 filters={[
                   { label: "الجهة المصدرة", value: sourceFilter === "all" ? "الكل" : (selectedSourceName || "—") },
                   { label: "الجهة المستلمة", value: destFilter === "all" ? "الكل" : (selectedDestName || "—") },
@@ -744,6 +759,15 @@ export const TransferReportsPage: React.FC = () => {
                 data={processedData.map((item: any) => ({ code: item.code, name: item.name, category: item.catName, qty: fmt(item.totalTransferQty), unit: item.unit, cost: fmt(item.totalCost), occurrences: item.occurrences, lastDate: item.lastTransferDate }))}
                 columns={[{ key: "code", label: "الكود" }, { key: "name", label: "الصنف" }, { key: "category", label: "المجموعة" }, { key: "qty", label: "إجمالي الكمية" }, { key: "unit", label: "الوحدة" }, { key: "cost", label: "إجمالي التكلفة" }, { key: "occurrences", label: "مرات التحويل" }, { key: "lastDate", label: "آخر تحويل" }]}
                 title="تقارير التحويلات"
+                detailSections={transferSections}
+                filters={[
+                  { label: "الجهة المصدرة", value: sourceFilter === "all" ? "الكل" : (selectedSourceName ?? "—") },
+                  { label: "الجهة المستلمة", value: destFilter === "all" ? "الكل" : (selectedDestName ?? "—") },
+                  { label: "القسم", value: departmentFilter === "all" ? "الكل" : (departments.find((d: any) => d.id === departmentFilter)?.name ?? "—") },
+                  { label: "المجموعة", value: categoryFilter === "all" ? "الكل" : (categories.find((c: any) => c.id === categoryFilter)?.name ?? "—") },
+                  { label: "من تاريخ", value: dateFrom ? format(dateFrom, "yyyy/MM/dd") : "—" },
+                  { label: "إلى تاريخ", value: dateTo ? format(dateTo, "yyyy/MM/dd") : "—" },
+                ]}
               />
             </div>
           </div>

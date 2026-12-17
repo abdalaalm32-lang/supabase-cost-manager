@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { ExportButtons } from "@/components/ExportButtons";
 import { PrintButton } from "@/components/PrintButton";
+import type { ReportDetailSection } from "@/lib/reportDetailSections";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
@@ -279,6 +280,20 @@ export const WasteReportsPage: React.FC = () => {
     }
     return m;
   }, [wasteItems, warehouses, dateFrom, dateTo, locationFilter, locationType]);
+
+  const wasteSections: ReportDetailSection[] = processedData.map(item => ({
+    title: `تفاصيل عمليات الهالك — ${item.code ?? "—"} — ${item.name}`,
+    columns: [
+      { key: "date", label: "التاريخ" }, { key: "recordNumber", label: "رقم العملية" },
+      { key: "quantity", label: "الكمية" }, { key: "unit", label: "الوحدة" },
+      { key: "cost", label: "تكلفة الوحدة" }, { key: "totalCost", label: "التكلفة" },
+      { key: "reason", label: "السبب" }, { key: "location", label: "الموقع" },
+    ],
+    data: (wasteDetailsByItem.get(item.stockItemId) ?? []).map(detail => ({
+      ...detail, date: format(new Date(detail.date), "yyyy/MM/dd"),
+      unit: item.unit, totalCost: detail.quantity * detail.cost,
+    })),
+  }));
 
   // Stats
   const stats = useMemo(() => {
@@ -796,8 +811,8 @@ export const WasteReportsPage: React.FC = () => {
                 ];
                 return (
                   <>
-                    <ExportButtons data={rowsWithTotal} columns={cols} filename="تقارير_الهالك" title="تقارير الهالك" filters={filtersArr} />
-                    <PrintButton data={rowsWithTotal} columns={cols} title="تقارير الهالك" filters={filtersArr} />
+                    <ExportButtons data={rowsWithTotal} columns={cols} filename="تقارير_الهالك" title="تقارير الهالك" filters={filtersArr} detailSections={wasteSections} />
+                    <PrintButton data={rowsWithTotal} columns={cols} title="تقارير الهالك" filters={filtersArr} detailSections={wasteSections} />
                   </>
                 );
               })()}

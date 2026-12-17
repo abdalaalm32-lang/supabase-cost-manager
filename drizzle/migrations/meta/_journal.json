@@ -92,6 +92,13 @@
       "when": 1796883580289,
       "tag": "0012_add_stocktake_manual_data",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797548678582,
+      "tag": "0013_sync_category_identifier_item_codes",
+      "breakpoints": true
     }
   ]
 }

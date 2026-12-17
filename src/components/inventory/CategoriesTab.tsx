@@ -142,14 +142,18 @@ export const CategoriesTab: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      let itemCodesUpdated = false;
       if (editId) {
+        const previousIdentifier = categories.find((c: any) => c.id === editId)?.identifier_code?.trim().toUpperCase() || null;
+        const nextIdentifier = identifierCode.trim().toUpperCase() || null;
+        itemCodesUpdated = previousIdentifier !== nextIdentifier;
         const { error } = await supabase
           .from("inventory_categories")
           .update({
             name,
             storage_type: storageType || null,
             department_id: selectedDepartments[0] || null,
-            identifier_code: identifierCode || null,
+            identifier_code: nextIdentifier,
           })
           .eq("id", editId);
         if (error) throw error;
@@ -171,15 +175,21 @@ export const CategoriesTab: React.FC = () => {
         if (error) throw error;
         await saveDepartmentLinks(data.id);
       }
+      return { itemCodesUpdated };
     },
-    onSuccess: () => {
+    onSuccess: ({ itemCodesUpdated }) => {
       qc.invalidateQueries({ queryKey: ["inv-categories"] });
       qc.invalidateQueries({ queryKey: ["inventory-category-departments"] });
-      toast.success(editId ? "تم التعديل" : "تم إضافة المجموعة");
+      qc.invalidateQueries({ queryKey: ["stock-items"] });
+      toast.success(itemCodesUpdated ? "تم التعديل وتحديث أكواد الأصناف التابعة" : editId ? "تم التعديل" : "تم إضافة المجموعة");
       setOpen(false);
       resetForm();
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (e: any) => toast.error(
+      e.message?.includes("ITEM_CODE_CONFLICT")
+        ? "كود الأصناف الجديد سينتج أكوادًا مستخدمة بالفعل. اختر كودًا تعريفيًا مختلفًا."
+        : e.message
+    ),
   });
 
   const toggleMutation = useMutation({
@@ -458,7 +468,7 @@ export const CategoriesTab: React.FC = () => {
               <Label>الكود التعريفي</Label>
               <Input value={identifierCode} onChange={(e) => setIdentifierCode(e.target.value.toUpperCase())} placeholder="مثال: SA" className="glass-input font-mono" />
               {submitted && !identifierCode.trim() && <p className="text-sm text-destructive">هذا الحقل مطلوب</p>}
-              <p className="text-xs text-muted-foreground">سيتم استخدامه ككود أولي للأصناف التابعة (مثال: SA_1, SA_2)</p>
+              <p className="text-xs text-muted-foreground">عند تعديله تتحدث أكواد أصناف المجموعة الأساسية تلقائيًا مع الحفاظ على أرقامها (مثال: SA_1, SA_2)</p>
             </div>
             <Button className="w-full" disabled={saveMutation.isPending} onClick={handleSave}>
               {saveMutation.isPending ? "جاري الحفظ..." : editId ? "تحديث" : "إضافة"}

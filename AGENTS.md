@@ -38,3 +38,4 @@
 - Compute shift-report totals (expenses, net after expenses, drawer reconciliation, per-shift rows) with `src/lib/shiftReport.ts`, and sort coded master data with its `sortByCode`, so the report matches the shift-close drawer formula and pickers follow the user's coding order.
 
 - Purchase and production report exports pass filtered per-item `ReportDetailSection` data through optional export/print sections; retain summary calculations and include details regardless of on-screen expansion so exports never depend on which row was clicked.
+- Synchronize stock-item code prefixes from the primary inventory category's identifier with the `sync_stock_item_codes_on_category_identifier_change` trigger, preserving numeric suffixes and rejecting collisions atomically; additional categories and historical transaction code snapshots stay unchanged.

@@ -39,5 +39,5 @@
 
 - Purchase and production report exports pass filtered per-item `ReportDetailSection` data through optional export/print sections; retain summary calculations and include details regardless of on-screen expansion so exports never depend on which row was clicked.
 - Synchronize stock-item code prefixes from the primary inventory category's identifier with the `sync_stock_item_codes_on_category_identifier_change` trigger, preserving numeric suffixes and rejecting collisions atomically; additional categories and historical transaction code snapshots stay unchanged.
-- Resequence `inventory_categories.code` by item-code prefix with the `resequence_inventory_category_codes` trigger only when the company's other groups already follow that order, so companies with a different coding convention are never renumbered.
-- Plan bulk department changes for stock items with `src/lib/bulkDepartmentChange.ts` and apply add-links, remove-links, then main department in that order, so an interrupted save cannot leave an item without a department.
+- Resequence `inventory_categories.code` by item-code prefix in the `resequence_inventory_category_codes` trigger only when the company's groups already follow that order, so other coding conventions are never renumbered.
+- Bulk item department changes use `src/lib/bulkDepartmentChange.ts`: add links, remove old, then set main, so no item is left without a department.

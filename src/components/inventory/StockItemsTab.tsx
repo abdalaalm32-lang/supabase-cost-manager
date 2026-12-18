@@ -22,12 +22,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Pencil, Trash2, Search, Warehouse, Building2, Link2, Package, Layers, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Warehouse, Building2, Link2, Package, Shuffle, Layers, CheckCircle2, XCircle } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ExportButtons } from "@/components/ExportButtons";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { fetchAllRows } from "@/lib/fetchAllRows";
+import { planBulkDepartmentChange, type BulkDepartmentMode } from "@/lib/bulkDepartmentChange";
 
 
 type FilterStatus = "نشط" | "غير نشط" | "الكل";
@@ -57,6 +58,13 @@ export const StockItemsTab: React.FC = () => {
   const [bulkScope, setBulkScope] = useState<"all" | "filtered">("filtered");
   const [bulkMode, setBulkMode] = useState<"append" | "replace">("append");
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+
+  // Bulk department change
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [deptBulkOpen, setDeptBulkOpen] = useState(false);
+  const [deptBulkDepartments, setDeptBulkDepartments] = useState<string[]>([]);
+  const [deptBulkMode, setDeptBulkMode] = useState<BulkDepartmentMode>("replace");
+  const [deptBulkConfirmOpen, setDeptBulkConfirmOpen] = useState(false);
 
   // Form fields
   const [itemName, setItemName] = useState("");
@@ -578,6 +586,78 @@ export const StockItemsTab: React.FC = () => {
     },
   });
 
+  // Only items currently shown can be changed, so hidden items are never modified by mistake.
+  const selectedItems = useMemo(() => {
+    const ids = new Set(selectedItemIds);
+    return filtered.filter((item: any) => ids.has(item.id));
+  }, [filtered, selectedItemIds]);
+  const allFilteredSelected = filtered.length > 0 && selectedItems.length === filtered.length;
+  const toggleItemSelection = (id: string) => {
+    setSelectedItemIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  };
+  const toggleAllFiltered = () => {
+    setSelectedItemIds(allFilteredSelected ? [] : filtered.map((item: any) => item.id));
+  };
+
+  const deptBulkMutation = useMutation({
+    mutationFn: async () => {
+      if (selectedItems.length === 0) throw new Error("حدد صنفًا واحدًا على الأقل");
+      if (deptBulkDepartments.length === 0) throw new Error("اختر قسمًا واحدًا على الأقل");
+      const plan = planBulkDepartmentChange({
+        items: selectedItems,
+        links: itemDepartments,
+        departmentIds: deptBulkDepartments,
+        mode: deptBulkMode,
+      });
+      const chunk = <T,>(arr: T[], size: number) => {
+        const out: T[][] = [];
+        for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+        return out;
+      };
+
+      // 1) Add the new links first so no item is ever left without a department.
+      for (const part of chunk(plan.linksToAdd, 500)) {
+        const { error } = await supabase
+          .from("stock_item_departments" as any)
+          .upsert(part.map((l) => ({ ...l, company_id: companyId })), { onConflict: "stock_item_id,department_id", ignoreDuplicates: true });
+        if (error) throw error;
+      }
+      // 2) Replace mode: remove links to departments that were not chosen.
+      for (const part of chunk(plan.itemIdsToClean, 100)) {
+        const { error } = await supabase
+          .from("stock_item_departments" as any)
+          .delete()
+          .in("stock_item_id", part)
+          .not("department_id", "in", `(${deptBulkDepartments.join(",")})`);
+        if (error) throw error;
+      }
+      // 3) Main department of the item.
+      for (const part of chunk(plan.itemIdsToSetPrimary, 100)) {
+        const { error } = await supabase
+          .from("stock_items")
+          .update({ department_id: plan.primaryDepartmentId })
+          .in("id", part);
+        if (error) throw error;
+      }
+      return { count: selectedItems.length };
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["stock-items"] });
+      qc.invalidateQueries({ queryKey: ["stock-item-departments"] });
+      toast.success(`تم تغيير القسم لعدد ${res.count} صنف`);
+      setDeptBulkConfirmOpen(false);
+      setDeptBulkOpen(false);
+      setDeptBulkDepartments([]);
+      setSelectedItemIds([]);
+    },
+    onError: (e: any) => {
+      qc.invalidateQueries({ queryKey: ["stock-items"] });
+      qc.invalidateQueries({ queryKey: ["stock-item-departments"] });
+      toast.error(e.message);
+      setDeptBulkConfirmOpen(false);
+    },
+  });
+
   return (
     <div className="space-y-4 mt-4">
       <div className="flex items-center justify-between">
@@ -728,11 +808,39 @@ export const StockItemsTab: React.FC = () => {
         />
       </div>
 
+      {/* Bulk department change bar */}
+      <div className="glass-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div className="text-sm">
+          {selectedItems.length > 0 ? (
+            <span>تم تحديد <span className="font-bold text-primary">{selectedItems.length}</span> صنف</span>
+          ) : (
+            <span className="text-muted-foreground">حدد الأصناف من الجدول لتغيير قسمها دفعة واحدة</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {selectedItems.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setSelectedItemIds([])}>إلغاء التحديد</Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={selectedItems.length === 0}
+            onClick={() => { setDeptBulkDepartments([]); setDeptBulkMode("replace"); setDeptBulkOpen(true); }}
+          >
+            <Shuffle size={16} /> تغيير القسم للمحدد
+          </Button>
+        </div>
+      </div>
+
       {/* Table */}
       <div className="glass-card overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10">
+                <Checkbox checked={allFilteredSelected} onCheckedChange={toggleAllFiltered} aria-label="تحديد كل الأصناف الظاهرة" />
+              </TableHead>
               <TableHead className="text-right">الكود</TableHead>
               <TableHead className="text-right">اسم الصنف</TableHead>
               <TableHead className="text-right">المجموعة</TableHead>
@@ -746,12 +854,15 @@ export const StockItemsTab: React.FC = () => {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">جاري التحميل...</TableCell></TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">لا توجد أصناف</TableCell></TableRow>
+              <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">لا توجد أصناف</TableCell></TableRow>
             ) : (
               filtered.map((item: any) => (
-                <TableRow key={item.id}>
+                <TableRow key={item.id} data-state={selectedItemIds.includes(item.id) ? "selected" : undefined}>
+                  <TableCell>
+                    <Checkbox checked={selectedItemIds.includes(item.id)} onCheckedChange={() => toggleItemSelection(item.id)} aria-label={`تحديد ${item.name}`} />
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{item.code || "—"}</TableCell>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell>{getCatNames(item)}</TableCell>
@@ -1252,6 +1363,94 @@ export const StockItemsTab: React.FC = () => {
               }}
             >
               {bulkLinkMutation.isPending ? "جاري الربط..." : "تأكيد"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {/* Bulk Department Change Dialog */}
+      <Dialog open={deptBulkOpen} onOpenChange={setDeptBulkOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Shuffle size={18} /> تغيير القسم لعدة أصناف
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="rounded-lg bg-muted/50 p-3 text-sm space-y-2">
+              <div>الأصناف المحددة: <span className="font-bold text-primary">{selectedItems.length}</span> صنف</div>
+              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                {selectedItems.map((item: any) => (
+                  <Badge key={item.id} variant="secondary" className="text-xs font-normal">{item.code ? `${item.code} · ` : ""}{item.name}</Badge>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-2">
+              <Label className="text-sm font-bold text-primary">القسم الجديد</Label>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {departments.length === 0 && <p className="text-xs text-muted-foreground">لا توجد أقسام</p>}
+                {departments.map((d: any) => (
+                  <div key={d.id} className="flex items-center gap-2">
+                    <Checkbox
+                      id={`dept-bulk-${d.id}`}
+                      checked={deptBulkDepartments.includes(d.id)}
+                      onCheckedChange={() =>
+                        setDeptBulkDepartments((p) => p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id])
+                      }
+                    />
+                    <Label htmlFor={`dept-bulk-${d.id}`} className="text-sm cursor-pointer">{d.name}</Label>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border p-3 space-y-2">
+              <Label className="text-sm font-bold text-primary">طريقة التغيير</Label>
+              <RadioGroup value={deptBulkMode} onValueChange={(v) => setDeptBulkMode(v as BulkDepartmentMode)} className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="replace" id="dept-mode-replace" />
+                  <Label htmlFor="dept-mode-replace" className="cursor-pointer text-sm">نقل الأصناف للقسم المختار بدل قسمها الحالي</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="append" id="dept-mode-append" />
+                  <Label htmlFor="dept-mode-append" className="cursor-pointer text-sm">إضافة القسم المختار مع الإبقاء على القسم الحالي</Label>
+                </div>
+              </RadioGroup>
+            </div>
+
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setDeptBulkOpen(false)}>إلغاء</Button>
+              <Button
+                className="flex-1 gap-2"
+                disabled={deptBulkDepartments.length === 0 || selectedItems.length === 0}
+                onClick={() => setDeptBulkConfirmOpen(true)}
+              >
+                <Shuffle size={16} /> تنفيذ التغيير
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={deptBulkConfirmOpen} onOpenChange={setDeptBulkConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد تغيير القسم</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deptBulkMode === "replace" ? "سيتم نقل" : "سيتم إضافة"} {selectedItems.length} صنف {deptBulkMode === "replace" ? "إلى" : "لقسم"}{" "}
+              «{deptBulkDepartments.map((id) => departments.find((d: any) => d.id === id)?.name).filter(Boolean).join("، ")}».
+              {deptBulkMode === "replace" && (
+                <span className="block mt-2 text-destructive font-medium">سيتم إلغاء ارتباط هذه الأصناف بأقسامها الحالية.</span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deptBulkMutation.isPending}
+              onClick={(e) => { e.preventDefault(); deptBulkMutation.mutate(); }}
+            >
+              {deptBulkMutation.isPending ? "جاري الحفظ..." : "تأكيد"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

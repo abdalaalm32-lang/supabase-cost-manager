@@ -27,6 +27,7 @@ import { Plus, Pencil, Trash2, Search, Settings2, ChevronDown } from "lucide-rea
 import { ExportButtons } from "@/components/ExportButtons";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
+import { sortByCode } from "@/lib/shiftReport";
 
 type FilterStatus = "نشط" | "غير نشط" | "الكل";
 
@@ -101,6 +102,7 @@ export const CategoriesTab: React.FC = () => {
       return data;
     },
     enabled: !!companyId,
+    select: sortByCode,
   });
 
   const resetForm = () => {
@@ -469,6 +471,7 @@ export const CategoriesTab: React.FC = () => {
               <Input value={identifierCode} onChange={(e) => setIdentifierCode(e.target.value.toUpperCase())} placeholder="مثال: SA" className="glass-input font-mono" />
               {submitted && !identifierCode.trim() && <p className="text-sm text-destructive">هذا الحقل مطلوب</p>}
               <p className="text-xs text-muted-foreground">عند تعديله تتحدث أكواد أصناف المجموعة الأساسية تلقائيًا مع الحفاظ على أرقامها (مثال: SA_1, SA_2)</p>
+              <p className="text-xs text-muted-foreground">كود المجموعة (CAT) يترتب تلقائيًا حسب هذا الكود، وتترحّل أكواد المجموعات التالية.</p>
             </div>
             <Button className="w-full" disabled={saveMutation.isPending} onClick={handleSave}>
               {saveMutation.isPending ? "جاري الحفظ..." : editId ? "تحديث" : "إضافة"}

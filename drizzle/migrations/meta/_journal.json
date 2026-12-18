@@ -99,6 +99,13 @@
       "when": 1797548678582,
       "tag": "0013_sync_category_identifier_item_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797619484778,
+      "tag": "0014_resequence_inventory_category_codes",
+      "breakpoints": true
     }
   ]
 }

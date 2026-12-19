@@ -1,5 +1,8 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { sortByCode } from "@/lib/shiftReport";
+import { useSearchParams } from "react-router-dom";
+import { matchesStandardCost, type StandardCostFilter } from "@/lib/stockItemStandardCost";
+import { openPrintDocument, printDocument } from "@/lib/transactionPrint";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Pencil, Trash2, Search, Warehouse, Building2, Link2, Package, Shuffle, Layers, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Warehouse, Building2, Link2, Package, Shuffle, Layers, CheckCircle2, XCircle, Printer } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ExportButtons } from "@/components/ExportButtons";
 import { Separator } from "@/components/ui/separator";
@@ -40,6 +43,10 @@ export const StockItemsTab: React.FC = () => {
   const { auth } = useAuth();
   const qc = useQueryClient();
   const companyId = auth.profile?.company_id;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const costParam = searchParams.get("standardCost");
+  const filterStandardCost: StandardCostFilter = costParam === "with" || costParam === "without" ? costParam : "all";
+  const costFilterLabels = { all: "كل التكاليف المعيارية", with: "لها تكلفة معيارية", without: "ليس لها تكلفة معيارية" };
 
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -142,15 +149,20 @@ export const StockItemsTab: React.FC = () => {
     enabled: !!companyId,
   });
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = [], isLoading, isError } = useQuery({
     queryKey: ["stock-items", companyId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("stock_items")
-        .select("*")
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return data;
+      const rows = [];
+      for (let offset = 0; ; ) {
+        const { data, error } = await supabase.from("stock_items").select("*")
+          .eq("company_id", companyId!).order("created_at", { ascending: true }).order("id")
+          .range(offset, offset + 999);
+        if (error) throw error;
+        if (!data?.length) break;
+        rows.push(...data);
+        offset += data.length;
+      }
+      return rows;
     },
     enabled: !!companyId,
   });
@@ -479,6 +491,7 @@ export const StockItemsTab: React.FC = () => {
       if (filter === "غير نشط") return !item.active;
       return true;
     });
+    result = result.filter((item: any) => matchesStandardCost(item.standard_cost, filterStandardCost));
     if (filterCategory !== "all") {
       result = result.filter((item: any) =>
         getAllCatIdsForItem(item).includes(filterCategory)
@@ -508,7 +521,19 @@ export const StockItemsTab: React.FC = () => {
       return pa.num - pb.num;
     });
     return result;
-  }, [items, filter, searchQuery, filterCategory, filterDepartment, filterCodePrefix, itemCategories]);
+  }, [items, filter, searchQuery, filterCategory, filterDepartment, filterCodePrefix, filterStandardCost, itemCategories]);
+
+  const exportColumns = [{ key: "code", label: "الكود" }, { key: "name", label: "اسم الصنف" }, { key: "category", label: "المجموعة" }, { key: "department", label: "القسم" }, { key: "unit", label: "وحدة التخزين" }, { key: "cost", label: "التكلفة المعيارية" }, { key: "locations", label: "المواقع" }, { key: "status", label: "الحالة" }];
+  const exportRows = isLoading || isError ? [] : filtered.map((item: any) => ({ code: item.code ?? "—", name: item.name, category: getCatNames(item), department: getDepNames(item.id), unit: item.stock_unit, cost: Number(item.standard_cost ?? 0).toFixed(2), locations: getLocationNames(item.id), status: item.active ? "نشط" : "غير نشط" }));
+  const exportFilters = [
+    { label: "التكلفة المعيارية", value: costFilterLabels[filterStandardCost] },
+    { label: "الحالة", value: filter },
+    { label: "المجموعة", value: filterCategory === "all" ? "كل المجموعات" : getCatName(filterCategory) },
+    { label: "القسم", value: filterDepartment === "all" ? "كل الأقسام" : departments.find((d: any) => d.id === filterDepartment)?.name ?? "—" },
+    { label: "الكود", value: filterCodePrefix === "all" ? "كل الأكواد" : filterCodePrefix },
+    { label: "البحث", value: searchQuery.trim() },
+    { label: "عدد الأصناف", value: String(exportRows.length) },
+  ];
 
   const toggleBranch = (id: string) => {
     setSelectedBranches((prev) => prev.includes(id) ? prev.filter((b) => b !== id) : [...prev, id]);
@@ -800,13 +825,34 @@ export const StockItemsTab: React.FC = () => {
             <Button key={s} variant={filter === s ? "default" : "outline"} size="sm" onClick={() => setFilter(s)}>{s}</Button>
           ))}
         </div>
+        <Select value={filterStandardCost} onValueChange={(value) => setSearchParams((previous) => {
+          const next = new URLSearchParams(previous);
+          if (value === "all") next.delete("standardCost");
+          else next.set("standardCost", value);
+          return next;
+        }, { replace: true })}>
+          <SelectTrigger className="w-52" aria-label="فلتر التكلفة المعيارية"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">كل التكاليف المعيارية</SelectItem>
+            <SelectItem value="with">لها تكلفة معيارية</SelectItem>
+            <SelectItem value="without">ليس لها تكلفة معيارية</SelectItem>
+          </SelectContent>
+        </Select>
         <ExportButtons
-          data={filtered.map((item: any) => ({ code: item.code || "—", name: item.name, category: getCatNames(item), department: getDepNames(item.id), unit: item.stock_unit, cost: Number(item.standard_cost).toFixed(2), locations: getLocationNames(item.id), status: item.active ? "نشط" : "غير نشط" }))}
-          columns={[{ key: "code", label: "الكود" }, { key: "name", label: "اسم الصنف" }, { key: "category", label: "المجموعة" }, { key: "department", label: "القسم" }, { key: "unit", label: "وحدة التخزين" }, { key: "cost", label: "التكلفة المعيارية" }, { key: "locations", label: "المواقع" }, { key: "status", label: "الحالة" }]}
+          data={exportRows}
+          columns={exportColumns}
+          filters={exportFilters}
           filename="أصناف_المخزون"
           title="أصناف المخزون"
         />
+        <Button variant="outline" size="sm" className="gap-1.5" disabled={exportRows.length === 0} onClick={() => {
+          try {
+            openPrintDocument(printDocument("أصناف المخزون", exportFilters.filter(f => f.value).map(f => [f.label, f.value]), exportColumns.map(c => c.label), exportRows.map(row => exportColumns.map(c => row[c.key])), []));
+          } catch (error) { toast.error(error instanceof Error ? error.message : "تعذرت الطباعة"); }
+        }}><Printer size={14} /> طباعة</Button>
       </div>
+      <p className="text-xs text-muted-foreground">الأصناف الظاهرة: {filtered.length} — «ليس لها تكلفة معيارية» تشمل التكلفة صفر أو غير المسجلة. التصدير والطباعة حسب الفلاتر الحالية.</p>
+      {isError && <p className="text-sm text-destructive">تعذر تحميل الأصناف؛ أعد تحميل الصفحة قبل التصدير أو الطباعة.</p>}
 
       {/* Bulk department change bar */}
       <div className="glass-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
